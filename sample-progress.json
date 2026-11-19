@@ -1,0 +1,226 @@
+{
+  "format": "rep-rest-progress",
+  "version": 1,
+  "exportedAt": "2026-11-15T12:00:00.000Z",
+  "active": null,
+  "customWorkouts": [
+    {
+      "key": "A",
+      "name": "Workout A",
+      "exercises": [
+        { "name": "Back squat", "setCount": 3, "repTarget": "3–5", "restSeconds": 180 },
+        { "name": "Bench press", "setCount": 3, "repTarget": "3–5", "restSeconds": 180 },
+        { "name": "Romanian deadlift", "setCount": 3, "repTarget": "6–8", "restSeconds": 120 },
+        { "name": "Chest-supported row", "setCount": 3, "repTarget": "6–10", "restSeconds": 90 },
+        { "name": "Incline dumbbell press", "setCount": 2, "repTarget": "8–12", "restSeconds": 75 },
+        { "name": "Seated leg curl", "setCount": 2, "repTarget": "10–15", "restSeconds": 75 },
+        { "name": "Lateral raise", "setCount": 2, "repTarget": "12–20", "restSeconds": 60 },
+        { "name": "Cable curl", "setCount": 2, "repTarget": "8–15", "restSeconds": 60 },
+        { "name": "Rope pressdown", "setCount": 2, "repTarget": "8–15", "restSeconds": 60 },
+        { "name": "Standing calf raise", "setCount": 2, "repTarget": "10–15", "restSeconds": 75 }
+      ]
+    },
+    {
+      "key": "B",
+      "name": "Workout B",
+      "exercises": [
+        { "name": "Deadlift", "setCount": 3, "repTarget": "3–5", "restSeconds": 180 },
+        { "name": "Overhead press", "setCount": 3, "repTarget": "4–6", "restSeconds": 150 },
+        { "name": "Weighted pull-up", "setCount": 3, "repTarget": "5–8", "restSeconds": 120 },
+        { "name": "Leg press", "setCount": 3, "repTarget": "8–12", "restSeconds": 90 },
+        { "name": "Machine chest press", "setCount": 2, "repTarget": "8–12", "restSeconds": 75 },
+        { "name": "Cable row", "setCount": 2, "repTarget": "8–12", "restSeconds": 75 },
+        { "name": "Calf raise", "setCount": 2, "repTarget": "10–15", "restSeconds": 75 },
+        { "name": "Cable curl", "setCount": 2, "repTarget": "8–15", "restSeconds": 60 },
+        { "name": "Overhead cable triceps extension", "setCount": 2, "repTarget": "8–15", "restSeconds": 60 }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "id": "sample-workout-a-latest",
+      "workoutKey": "A",
+      "startedAt": "2026-11-13T09:00:00.000Z",
+      "finishedAt": "2026-11-13T10:00:00.000Z",
+      "currentExerciseId": null,
+      "restStartedAt": null,
+      "restExerciseId": null,
+      "restTargetSeconds": 0,
+      "restRemainingSeconds": null,
+      "restSoundPlayed": false,
+      "exercises": [
+        {
+          "id": "sample-a-latest-squat",
+          "name": "Back squat",
+          "setCount": 3,
+          "repTarget": "3–5",
+          "restSeconds": 180,
+          "skipped": false,
+          "sets": [
+            { "reps": 5, "weight": 80, "loggedAt": "2026-11-13T09:05:00.000Z" },
+            { "reps": 5, "weight": 82.5, "loggedAt": "2026-11-13T09:09:00.000Z" },
+            { "reps": 4, "weight": 82.5, "loggedAt": "2026-11-13T09:13:00.000Z" }
+          ]
+        },
+        {
+          "id": "sample-a-latest-bench",
+          "name": "Bench press",
+          "setCount": 3,
+          "repTarget": "3–5",
+          "restSeconds": 180,
+          "skipped": false,
+          "sets": [
+            { "reps": 5, "weight": 60, "loggedAt": "2026-11-13T09:20:00.000Z" },
+            { "reps": 5, "weight": 62.5, "loggedAt": "2026-11-13T09:24:00.000Z" },
+            { "reps": 4, "weight": 62.5, "loggedAt": "2026-11-13T09:28:00.000Z" }
+          ]
+        },
+        {
+          "id": "sample-a-latest-rdl",
+          "name": "Romanian deadlift",
+          "setCount": 3,
+          "repTarget": "6–8",
+          "restSeconds": 120,
+          "skipped": false,
+          "sets": [
+            { "reps": 8, "weight": 80, "loggedAt": "2026-11-13T09:35:00.000Z" },
+            { "reps": 8, "weight": 85, "loggedAt": "2026-11-13T09:39:00.000Z" },
+            { "reps": 7, "weight": 85, "loggedAt": "2026-11-13T09:43:00.000Z" }
+          ]
+        },
+        {
+          "id": "sample-a-latest-row",
+          "name": "Chest-supported row",
+          "setCount": 3,
+          "repTarget": "6–10",
+          "restSeconds": 90,
+          "skipped": false,
+          "sets": [
+            { "reps": 10, "weight": 55, "loggedAt": "2026-11-13T09:47:00.000Z" },
+            { "reps": 9, "weight": 57.5, "loggedAt": "2026-11-13T09:51:00.000Z" },
+            { "reps": 8, "weight": 57.5, "loggedAt": "2026-11-13T09:55:00.000Z" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sample-workout-b",
+      "workoutKey": "B",
+      "startedAt": "2026-11-10T09:00:00.000Z",
+      "finishedAt": "2026-11-10T10:00:00.000Z",
+      "currentExerciseId": null,
+      "restStartedAt": null,
+      "restExerciseId": null,
+      "restTargetSeconds": 0,
+      "restRemainingSeconds": null,
+      "restSoundPlayed": false,
+      "exercises": [
+        {
+          "id": "sample-b-deadlift",
+          "name": "Deadlift",
+          "setCount": 3,
+          "repTarget": "3–5",
+          "restSeconds": 180,
+          "skipped": false,
+          "sets": [
+            { "reps": 5, "weight": 140, "loggedAt": "2026-11-10T09:05:00.000Z" },
+            { "reps": 4, "weight": 145, "loggedAt": "2026-11-10T09:09:00.000Z" },
+            { "reps": 3, "weight": 150, "loggedAt": "2026-11-10T09:13:00.000Z" }
+          ]
+        },
+        {
+          "id": "sample-b-overhead-press",
+          "name": "Overhead press",
+          "setCount": 3,
+          "repTarget": "4–6",
+          "restSeconds": 150,
+          "skipped": false,
+          "sets": [
+            { "reps": 6, "weight": 40, "loggedAt": "2026-11-10T09:20:00.000Z" },
+            { "reps": 5, "weight": 42.5, "loggedAt": "2026-11-10T09:24:00.000Z" },
+            { "reps": 4, "weight": 42.5, "loggedAt": "2026-11-10T09:28:00.000Z" }
+          ]
+        },
+        {
+          "id": "sample-b-pull-up",
+          "name": "Weighted pull-up",
+          "setCount": 3,
+          "repTarget": "5–8",
+          "restSeconds": 120,
+          "skipped": false,
+          "sets": [
+            { "reps": 8, "weight": 10, "loggedAt": "2026-11-10T09:35:00.000Z" },
+            { "reps": 7, "weight": 10, "loggedAt": "2026-11-10T09:39:00.000Z" },
+            { "reps": 6, "weight": 12.5, "loggedAt": "2026-11-10T09:43:00.000Z" }
+          ]
+        },
+        {
+          "id": "sample-b-leg-press",
+          "name": "Leg press",
+          "setCount": 3,
+          "repTarget": "8–12",
+          "restSeconds": 90,
+          "skipped": false,
+          "sets": [
+            { "reps": 12, "weight": 180, "loggedAt": "2026-11-10T09:47:00.000Z" },
+            { "reps": 10, "weight": 200, "loggedAt": "2026-11-10T09:51:00.000Z" },
+            { "reps": 8, "weight": 220, "loggedAt": "2026-11-10T09:55:00.000Z" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sample-workout-a-older",
+      "workoutKey": "A",
+      "startedAt": "2026-11-07T09:00:00.000Z",
+      "finishedAt": "2026-11-07T10:00:00.000Z",
+      "currentExerciseId": null,
+      "restStartedAt": null,
+      "restExerciseId": null,
+      "restTargetSeconds": 0,
+      "restRemainingSeconds": null,
+      "restSoundPlayed": false,
+      "exercises": [
+        {
+          "id": "sample-a-old-squat",
+          "name": "Back squat",
+          "setCount": 3,
+          "repTarget": "3–5",
+          "restSeconds": 180,
+          "skipped": false,
+          "sets": [
+            { "reps": 5, "weight": 77.5, "loggedAt": "2026-11-07T09:05:00.000Z" },
+            { "reps": 5, "weight": 80, "loggedAt": "2026-11-07T09:09:00.000Z" },
+            { "reps": 5, "weight": 80, "loggedAt": "2026-11-07T09:13:00.000Z" }
+          ]
+        },
+        {
+          "id": "sample-a-old-bench",
+          "name": "Bench press",
+          "setCount": 3,
+          "repTarget": "3–5",
+          "restSeconds": 180,
+          "skipped": false,
+          "sets": [
+            { "reps": 5, "weight": 57.5, "loggedAt": "2026-11-07T09:20:00.000Z" },
+            { "reps": 5, "weight": 60, "loggedAt": "2026-11-07T09:24:00.000Z" },
+            { "reps": 5, "weight": 60, "loggedAt": "2026-11-07T09:28:00.000Z" }
+          ]
+        },
+        {
+          "id": "sample-a-old-rdl",
+          "name": "Romanian deadlift",
+          "setCount": 3,
+          "repTarget": "6–8",
+          "restSeconds": 120,
+          "skipped": false,
+          "sets": [
+            { "reps": 8, "weight": 75, "loggedAt": "2026-11-07T09:35:00.000Z" },
+            { "reps": 8, "weight": 80, "loggedAt": "2026-11-07T09:39:00.000Z" },
+            { "reps": 8, "weight": 80, "loggedAt": "2026-11-07T09:43:00.000Z" }
+          ]
+        }
+      ]
+    }
+  ]
+}

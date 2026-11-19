@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0c0f">
+  <meta name="description" content="Log workout reps and rest times, offline.">
+  <title>Rep &amp; Rest</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">TRAINING LOG</p>
+      <h1>Rep &amp; Rest</h1>
+    </div>
+    <span class="privacy-label">Local · On device</span>
+  </header>
+
+  <main>
+    <div class="active-banner" id="active-banner" hidden></div>
+
+    <section class="panel picker-panel" id="workout-picker" aria-labelledby="start-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">WORKOUT PLAN</p>
+          <h2 id="start-heading">Start a workout</h2>
+        </div>
+      </div>
+      <div class="workout-options" id="workout-options"></div>
+      <details class="custom-details" open>
+        <summary>Manage workouts <span class="count-badge" id="custom-count">0</span></summary>
+        <div id="custom-list" class="custom-list"></div>
+        <button class="button-secondary add-workout-button" id="new-workout" type="button">＋ New workout</button>
+        <form class="workout-form" id="workout-form" hidden>
+          <h3 id="workout-form-title">New workout</h3>
+          <div class="workout-form-grid">
+            <label>Workout name<input name="name" type="text" maxlength="80" placeholder="e.g. Push day" required></label>
+            <label>Key<input name="key" type="text" maxlength="6" placeholder="e.g. A" required></label>
+          </div>
+          <div id="exercise-editor"></div>
+          <div class="form-actions">
+            <button class="button-secondary" type="button" data-add-exercise>＋ Add exercise</button>
+            <button class="button-secondary" type="button" data-cancel-workout>Cancel</button>
+            <button class="button-primary" type="submit">Save workout</button>
+          </div>
+        </form>
+      </details>
+    </section>
+
+    <section class="active-section" id="active-workout" aria-live="off" hidden></section>
+
+    <section class="panel progress-panel" aria-labelledby="progress-heading">
+      <div class="progress-heading">
+        <div>
+          <p class="eyebrow">BACKUP &amp; HISTORY</p>
+          <h2 id="progress-heading">Progress</h2>
+          <p class="muted">Export or import a JSON backup. <a class="sample-link" href="./sample-progress.json" download>Download a sample</a>.</p>
+        </div>
+        <div class="tool-buttons">
+          <button class="button-secondary" id="export-button" type="button">Export JSON</button>
+          <button class="button-secondary" id="import-button" type="button">Import JSON</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <details class="history-details" open>
+        <summary>Workout log <span class="count-badge" id="history-count">0</span></summary>
+        <div id="history-list" class="history-list"></div>
+      </details>
+    </section>
+
+    <footer class="app-footer">
+      <p class="status-message" id="app-status" role="status" aria-live="polite">Changes save automatically in this browser.</p>
+    </footer>
+  </main>
+
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

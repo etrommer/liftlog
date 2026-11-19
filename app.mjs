@@ -1,0 +1,1111 @@
+import {
+  STORAGE_KEY,
+  createSession,
+  emptyProgress,
+  mergeProgress,
+  parseProgressJSON,
+  serializeProgress
+} from "./model.mjs";
+
+const picker = document.querySelector("#workout-picker");
+const progressPanel = document.querySelector(".progress-panel");
+const workoutOptions = document.querySelector("#workout-options");
+const activeContainer = document.querySelector("#active-workout");
+const activeBanner = document.querySelector("#active-banner");
+const statusElement = document.querySelector("#app-status");
+const historyCount = document.querySelector("#history-count");
+const historyList = document.querySelector("#history-list");
+const exportButton = document.querySelector("#export-button");
+const importButton = document.querySelector("#import-button");
+const importFile = document.querySelector("#import-file");
+const customCount = document.querySelector("#custom-count");
+const customList = document.querySelector("#custom-list");
+const newWorkoutButton = document.querySelector("#new-workout");
+const workoutForm = document.querySelector("#workout-form");
+const workoutFormTitle = document.querySelector("#workout-form-title");
+const exerciseEditor = document.querySelector("#exercise-editor");
+const PENCIL_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>';
+const X_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+const PAUSE_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14"/></svg>';
+const PLAY_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 4 13 8-13 8Z"/></svg>';
+const STOP_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>';
+
+let storageReadError = null;
+let storageWriteError = null;
+let statusMessage = "Changes save automatically in this browser.";
+let timerInterval = null;
+let showingWorkout = false;
+let editingSet = null;
+let editingWorkoutId = null;
+let audioContext = null;
+// shortcut: expanded non-current cards; resets on reload, only the current exercise is expanded by default.
+const expandedExercises = new Set();
+
+function loadProgress() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved ? parseProgressJSON(saved) : emptyProgress();
+  } catch (error) {
+    storageReadError = `Saved progress could not be read (${error.message}). Import a backup to continue without overwriting it.`;
+    return emptyProgress();
+  }
+}
+
+let progress = loadProgress();
+if (progress.active) statusMessage = `${sessionDisplayName(progress.active)} saved. Continue from home.`;
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+function formatDuration(seconds) {
+  const value = Math.max(0, Math.floor(Number(seconds) || 0));
+  return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+}
+
+function formatDurationLong(seconds) {
+  const value = Math.max(0, Math.floor(Number(seconds) || 0));
+  const hours = Math.floor(value / 3600);
+  const minutes = Math.floor((value % 3600) / 60);
+  return hours ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`;
+}
+
+function formatDate(value) {
+  const date = new Date(value);
+  const pad = (number) => String(number).padStart(2, "0");
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+function formatWeight(weight) {
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(weight);
+}
+
+function formatSetsSummary(sets) {
+  return sets.map((set) => `${set.weight == null ? "—" : formatWeight(set.weight)}×${set.reps}`).join(" / ");
+}
+
+// shortcut: last-session lookup matches exercise names; use stable IDs if renames should carry history forward.
+function findLastTracking(exercise) {
+  const name = exercise.name.trim().toLocaleLowerCase();
+  let last = null;
+  for (const session of progress.history) {
+    const trackedAt = session.finishedAt ?? session.startedAt;
+    const timestamp = Date.parse(trackedAt);
+    for (const previous of session.exercises) {
+      if (previous.name.trim().toLocaleLowerCase() !== name || !previous.sets.some((set) => set.reps !== null)) continue;
+      if (!last || timestamp > last.timestamp) last = { sets: previous.sets, timestamp };
+    }
+  }
+  return last;
+}
+
+function suggestNextSet(exercise) {
+  const own = [...exercise.sets].reverse().find((set) => set.reps !== null);
+  if (own) return { weight: own.weight, reps: own.reps };
+  const last = findLastTracking(exercise);
+  if (last) {
+    // shortcut: extra sets fall back to the last logged set from the previous session.
+    const set = last.sets[Math.min(exercise.sets.length, last.sets.length - 1)];
+    if (set && set.reps !== null) return { weight: set.weight, reps: set.reps };
+    const fallback = [...last.sets].reverse().find((item) => item.reps !== null);
+    if (fallback) return { weight: fallback.weight, reps: fallback.reps };
+  }
+  const [firstRep] = exercise.repTarget.match(/\d+/g) ?? [];
+  return { weight: null, reps: firstRep ? Number(firstRep) : null };
+}
+
+function renderExerciseMeta(exercise) {
+  const last = findLastTracking(exercise);
+  const tracked = last ? ` · LAST ${formatSetsSummary(last.sets.filter((set) => set.reps !== null))}` : "";
+  return `TARGET ${exercise.setCount} × ${escapeHTML(exercise.repTarget)} · REST ${formatDuration(exercise.restSeconds)}${tracked}`;
+}
+
+function isResolved(exercise) {
+  return exercise.skipped || (exercise.sets.length >= exercise.setCount && exercise.sets.every((set) => Number.isInteger(set.reps)));
+}
+
+function allResolved(session) {
+  return session.exercises.every(isResolved);
+}
+
+function nextPendingExercise(session, fromIndex) {
+  const { exercises } = session;
+  for (let offset = 1; offset <= exercises.length; offset += 1) {
+    const index = (fromIndex + offset) % exercises.length;
+    if (!isResolved(exercises[index])) return exercises[index];
+  }
+  return null;
+}
+
+function workoutDisplayName(workout) {
+  return workout.name ?? `Workout ${workout.key}`;
+}
+
+function sessionDisplayName(session) {
+  return session.workoutName ?? `Workout ${session.workoutKey}`;
+}
+
+function allWorkouts() {
+  return progress.customWorkouts;
+}
+
+function renderWorkoutOptions() {
+  const blocked = Boolean(storageReadError || progress.active);
+  workoutOptions.innerHTML = allWorkouts().map((workout) => {
+    const lifts = workout.exercises.slice(0, 3).map((exercise) => exercise.name).join(" · ");
+    const name = workoutDisplayName(workout);
+    const badge = workout.key.toUpperCase();
+    return `<button class="workout-choice" type="button" data-start="${workout.key}" ${blocked ? "disabled" : ""}>
+      <span class="workout-badge" aria-hidden="true">${escapeHTML(badge)}</span>
+      <span class="workout-meta">
+        <strong>${escapeHTML(name)}</strong>
+        <small>${escapeHTML(lifts)} · ${workout.exercises.length} exercises</small>
+      </span>
+      <span class="start-arrow" aria-hidden="true">Start →</span>
+    </button>`;
+  }).join("");
+}
+
+function renderActiveBanner() {
+  // shown only on home; the session header already carries the workout name and Finish.
+  if (!progress.active || showingWorkout) {
+    activeBanner.hidden = true;
+    activeBanner.innerHTML = "";
+    return;
+  }
+  const session = progress.active;
+  const logged = session.exercises.reduce((count, exercise) => count + exercise.sets.filter((set) => set.reps !== null).length, 0);
+  activeBanner.hidden = false;
+  activeBanner.innerHTML = `<div>
+    <p class="eyebrow">In progress</p>
+    <strong>${escapeHTML(sessionDisplayName(session))}</strong>
+    <small>started ${formatDate(session.startedAt)} · ${logged} set${logged === 1 ? "" : "s"} logged</small>
+  </div>
+  <div class="banner-actions">
+    <button class="button-primary" type="button" data-continue>Continue →</button>
+    <button class="button-secondary button-danger" type="button" data-finish>Finish</button>
+  </div>`;
+}
+
+function renderWorkoutList() {
+  customCount.textContent = String(progress.customWorkouts.length);
+  customList.innerHTML = progress.customWorkouts.length
+    ? `<ol class="custom-list-items">${progress.customWorkouts.map((workout) => {
+        const id = escapeHTML(workout.key);
+        const name = escapeHTML(workout.name);
+        const lifts = escapeHTML(workout.exercises.map((exercise) => exercise.name).join(", "));
+        return `<li class="custom-row">
+          <span class="custom-key" aria-hidden="true">${escapeHTML(workout.key.toUpperCase())}</span>
+          <div class="custom-meta"><strong>${name}</strong><small>${workout.exercises.length} exercises · ${lifts}</small></div>
+          <div class="custom-actions">
+            <button class="icon-button" type="button" data-edit-workout="${id}" aria-label="Edit ${name}">${PENCIL_ICON}</button>
+            <button class="icon-button button-danger" type="button" data-delete-workout="${id}" aria-label="Delete ${name}">${X_ICON}</button>
+          </div>
+        </li>`;
+      }).join("")}</ol>`
+    : "<p class=\"empty-state\">No workouts yet.</p>";
+}
+
+function exerciseFieldset(row, index) {
+  const restMinutes = Number.isFinite(row.restSeconds) ? String(row.restSeconds / 60) : "";
+  return `<fieldset class="exercise-fields" data-index="${index}">
+    <legend>Exercise ${index + 1}</legend>
+    <label class="ex-name">Name<input name="ex-name" type="text" maxlength="100" value="${escapeHTML(row.name)}" placeholder="e.g. Back squat" required></label>
+    <label>Sets<input name="ex-sets" type="number" min="1" max="30" step="1" value="${row.sets}" required></label>
+    <label>Reps<input name="ex-reps" type="text" maxlength="40" value="${escapeHTML(row.repTarget)}" placeholder="e.g. 8–12" required></label>
+    <label>Rest (min)<input name="ex-rest" type="number" min="0" max="60" step="0.25" value="${restMinutes}" required></label>
+    <button class="icon-button button-danger" type="button" data-remove-exercise="${index}" aria-label="Remove exercise ${index + 1}">${X_ICON}</button>
+  </fieldset>`;
+}
+
+function readExerciseRows() {
+  return [...exerciseEditor.querySelectorAll("fieldset")].map((field) => {
+    const minutes = Number(field.querySelector("[name='ex-rest']").value);
+    return {
+      name: field.querySelector("[name='ex-name']").value.trim(),
+      sets: Number(field.querySelector("[name='ex-sets']").value),
+      repTarget: field.querySelector("[name='ex-reps']").value.trim(),
+      restSeconds: Number.isFinite(minutes) ? Math.round(minutes * 60) : Number.NaN
+    };
+  });
+}
+
+function renderExerciseEditor(rows) {
+  exerciseEditor.innerHTML = rows.map(exerciseFieldset).join("");
+}
+
+function openWorkoutForm(workout) {
+  editingWorkoutId = workout?.key ?? null;
+  workoutFormTitle.textContent = editingWorkoutId ? "Edit workout" : "New workout";
+  workoutForm.querySelector("[name='name']").value = workout?.name ?? "";
+  // shortcut: auto-generated ids are "custom-…" uuids; the key field is for a short badge, leave it blank to force a real one.
+  workoutForm.querySelector("[name='key']").value = workout && !workout.key.startsWith("custom-") ? workout.key : "";
+  renderExerciseEditor(workout
+    ? workout.exercises.map((exercise) => ({
+        name: exercise.name,
+        sets: exercise.setCount,
+        repTarget: exercise.repTarget,
+        restSeconds: exercise.restSeconds
+      }))
+    : [{ name: "", sets: 3, repTarget: "8–12", restSeconds: 90 }]);
+}
+
+function saveWorkout(form) {
+  const data = new FormData(form);
+  const name = String(data.get("name") ?? "").trim();
+  const key = String(data.get("key") ?? "").trim().toUpperCase();
+  if (!name || name.length > 80) {
+    statusMessage = "Workout name must be 1–80 characters.";
+    renderStatus();
+    return;
+  }
+  if (!key || key.length > 6 || !/^[a-zA-Z0-9_-]{1,6}$/.test(key)) {
+    statusMessage = "Key must be 1–6 letters, numbers, - or _.";
+    renderStatus();
+    return;
+  }
+  if (progress.customWorkouts.some((workout) => workout.key !== editingWorkoutId && workout.key.toUpperCase() === key)) {
+    statusMessage = `Key ${key} is already used by another workout.`;
+    renderStatus();
+    return;
+  }
+  const rows = readExerciseRows();
+  if (rows.length === 0) {
+    statusMessage = "Add at least one exercise.";
+    renderStatus();
+    return;
+  }
+  for (const row of rows) {
+    if (!row.name || row.name.length > 100) {
+      statusMessage = "Each exercise needs a name of 1–100 characters.";
+      renderStatus();
+      return;
+    }
+    if (!Number.isInteger(row.sets) || row.sets < 1 || row.sets > 30) {
+      statusMessage = "Exercise sets must be between 1 and 30.";
+      renderStatus();
+      return;
+    }
+    if (!row.repTarget || row.repTarget.length > 40) {
+      statusMessage = "Enter a rep target like 8–12 (max 40 characters).";
+      renderStatus();
+      return;
+    }
+    if (!Number.isFinite(row.restSeconds) || row.restSeconds < 0 || row.restSeconds > 3600) {
+      statusMessage = "Rest must be between 0 and 60 minutes.";
+      renderStatus();
+      return;
+    }
+  }
+  const exercises = rows.map((row) => ({
+    name: row.name,
+    setCount: row.sets,
+    repTarget: row.repTarget,
+    restSeconds: row.restSeconds
+  }));
+  if (editingWorkoutId) {
+    const workout = progress.customWorkouts.find((item) => item.key === editingWorkoutId);
+    if (!workout) return;
+    workout.key = key;
+    workout.name = name;
+    workout.exercises = exercises;
+  } else {
+    progress.customWorkouts.push({ key, name, exercises });
+  }
+  workoutForm.hidden = true;
+  editingWorkoutId = null;
+  commit("Workout saved.");
+}
+
+function deleteCustomWorkout(key) {
+  const workout = progress.customWorkouts.find((item) => item.key === key);
+  if (!workout || !window.confirm(`Delete "${workout.name}"? Past sessions are kept.`)) return;
+  progress.customWorkouts = progress.customWorkouts.filter((item) => item.key !== key);
+  commit("Workout deleted.");
+}
+
+function renderSetLog(exercise) {
+  if (exercise.sets.length === 0) return "";
+  const id = escapeHTML(exercise.id);
+  return `<ol class="set-log">${exercise.sets.map((set, index) => {
+    const editing = set.reps === null || (editingSet?.exerciseId === exercise.id && editingSet.index === index);
+    if (editing) {
+      return `<li class="set-edit-row">
+        <span class="set-number">SET ${String(index + 1).padStart(2, "0")}</span>
+        <form class="set-editor" data-save-set data-exercise-id="${id}" data-set-index="${index}">
+          <label>Weight (kg)<input name="weight" type="number" inputmode="decimal" min="0" step="any" value="${set.weight ?? ""}"></label>
+          <label>Reps<input name="reps" type="number" inputmode="numeric" min="1" max="500" step="1" value="${set.reps ?? ""}" required></label>
+          <button class="button-primary" type="submit">Log</button>
+        </form>
+        <div class="set-edit-actions">
+          <button type="button" data-cancel-edit>Cancel</button>
+          <button class="button-danger" type="button" data-delete-set="${id}" data-set-index="${index}">Delete set</button>
+        </div>
+      </li>`;
+    }
+    return `<li class="set-row" data-edit-set="${id}" data-set-index="${index}" role="button" tabindex="0" title="Edit set ${index + 1}">
+      <span class="set-number">SET ${String(index + 1).padStart(2, "0")}</span>
+      <span class="set-values">${set.weight == null ? "<em>bodyweight</em>" : `${formatWeight(set.weight)}<small> kg</small>`} × ${set.reps}<small> reps</small></span>
+      <span class="set-check" aria-hidden="true">✓</span>
+    </li>`;
+  }).join("")}</ol>`;
+}
+
+function renderQuickAdd(exercise, isCurrent) {
+  if (!isCurrent && !expandedExercises.has(exercise.id)) return "";
+  const id = escapeHTML(exercise.id);
+  const suggestion = suggestNextSet(exercise);
+  return `<form class="set-editor quick-add${isCurrent ? " is-current" : ""}" data-quick-set data-exercise-id="${id}">
+    <span class="set-number">SET ${String(exercise.sets.length + 1).padStart(2, "0")}</span>
+    <label>Weight (kg)<input name="weight" type="number" inputmode="decimal" min="0" step="any" value="${suggestion.weight ?? ""}"></label>
+    <label>Reps<input name="reps" type="number" inputmode="numeric" min="1" max="500" step="1" value="${suggestion.reps ?? ""}" required></label>
+    <button class="button-primary" type="submit">Log</button>
+  </form>`;
+}
+
+function renderExercise(exercise, index, session, visibleCount) {
+  const id = escapeHTML(exercise.id);
+  const name = escapeHTML(exercise.name);
+  const isCurrent = session.currentExerciseId === exercise.id;
+  const resolved = isResolved(exercise);
+  const logged = exercise.sets.filter((set) => set.reps !== null);
+
+  if (!isCurrent && !expandedExercises.has(id)) {
+    const summary = logged.length > 0
+      ? escapeHTML(formatSetsSummary(logged))
+      : `${exercise.setCount} × ${escapeHTML(exercise.repTarget)}`;
+    const state = resolved
+      ? '<span class="exercise-state" aria-hidden="true">DONE ✓</span>'
+      : logged.length > 0
+        ? `<span class="exercise-state is-partial" aria-hidden="true">${logged.length}/${exercise.setCount}</span>`
+        : "";
+    return `<li class="exercise-card is-collapsed" data-exercise-card="${id}">
+      <button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="false" aria-label="Expand ${name}">
+        <span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
+        <strong>${name}</strong>
+        <span class="exercise-summary">${summary}</span>
+        ${state}
+      </button>
+    </li>`;
+  }
+
+  const ownsTimer = session.restExerciseId === exercise.id;
+  const progressBadge = `<span class="exercise-state${resolved ? "" : " is-partial"}" aria-label="${logged.length} of ${exercise.setCount} sets logged">${resolved ? "DONE ✓" : `${logged.length}/${exercise.setCount} SETS`}</span>`;
+  return `<li class="exercise-card${isCurrent ? " is-current" : ""}" data-exercise-card="${id}">
+    <div class="exercise-heading">
+      ${isCurrent ? `<span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
+      <h3>${name}</h3>` : `<button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="true" aria-label="Collapse ${name}">
+        <span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
+        <h3>${name}</h3>
+      </button>`}
+      ${progressBadge}
+      <details class="exercise-menu">
+        <summary aria-label="Actions for ${name}" aria-haspopup="true">⋯</summary>
+        <div class="exercise-menu-items">
+          <button type="button" data-move="up" data-exercise-id="${id}" ${index === 0 ? "disabled" : ""}>↑ Move up</button>
+          <button type="button" data-move="down" data-exercise-id="${id}" ${index === visibleCount - 1 ? "disabled" : ""}>↓ Move down</button>
+          <button type="button" data-rename-toggle="${id}" aria-expanded="false">✎ Rename</button>
+          <button class="button-danger" type="button" data-delete="${id}">✕ Delete exercise</button>
+        </div>
+      </details>
+    </div>
+    <p class="exercise-meta">${renderExerciseMeta(exercise)}</p>
+    ${renderSetLog(exercise)}
+    ${renderQuickAdd(exercise, isCurrent)}
+    <div class="exercise-controls">
+      ${ownsTimer ? "" : `<button class="button-secondary" type="button" data-rest="${id}">Rest ${formatDuration(exercise.restSeconds)}</button>`}
+      ${resolved ? "" : `<button class="button-secondary" type="button" data-skip="${id}">Skip →</button>`}
+    </div>
+    <form class="rename-form" data-rename-exercise data-exercise-id="${id}" hidden>
+      <input name="name" type="text" maxlength="100" required value="${name}" aria-label="New name for ${name}">
+      <button class="button-secondary" type="submit">Save</button>
+    </form>
+  </li>`;
+}
+
+function renderRestBar(session) {
+  const exercise = session.exercises.find((item) => item.id === session.restExerciseId);
+  const remaining = remainingRestSeconds(session);
+  const finished = remaining === 0;
+  return `<div class="rest-bar${finished ? " is-done" : ""}" role="timer">
+    <div class="rest-fill" data-rest-fill></div>
+    <div class="rest-info">
+      <strong class="rest-clock" data-rest-clock aria-label="Rest timer">${formatDuration(remaining)}</strong>
+      <span class="rest-total" data-rest-total>${finished ? "READY" : `/ ${formatDuration(session.restTargetSeconds)}`}${exercise ? ` · ${escapeHTML(exercise.name)}` : ""}</span>
+    </div>
+    <div class="rest-controls">
+      <button class="rest-step" type="button" data-rest-adjust="-15" title="Subtract 15 seconds" aria-label="Subtract 15 seconds" ${finished ? "disabled" : ""}>−15s</button>
+      <button class="rest-step" type="button" data-rest-adjust="30" title="Add 30 seconds" aria-label="Add 30 seconds">+30s</button>
+      <button class="icon-button" type="button" data-rest-pause title="${session.restStartedAt ? "Pause" : "Continue"}" aria-label="${session.restStartedAt ? "Pause" : "Continue"} rest timer" ${finished ? "disabled" : ""}>${session.restStartedAt ? PAUSE_ICON : PLAY_ICON}</button>
+      <button class="icon-button" type="button" data-rest-stop title="Dismiss" aria-label="Dismiss rest timer">${STOP_ICON}</button>
+    </div>
+  </div>`;
+}
+
+function renderActiveWorkout(session) {
+  const exercises = session.exercises.filter((exercise) => !exercise.skipped);
+  const done = exercises.filter(isResolved).length;
+  const readyToFinish = allResolved(session);
+  return `<div class="session-heading">
+    <button class="button-secondary" type="button" data-back>← Back</button>
+    <h2>${escapeHTML(sessionDisplayName(session))}</h2>
+    <span class="session-progress">${done}<small>/${exercises.length} done</small></span>
+    <button class="${readyToFinish ? "button-primary" : "button-secondary button-danger"}" type="button" data-finish title="Keep recorded sets and remove empty work">Finish</button>
+  </div>
+  <ol class="exercise-list">${exercises.map((exercise, index) => renderExercise(exercise, index, session, exercises.length)).join("")}</ol>
+  ${exercises.length ? "" : "<p class=\"empty-state\">No exercises left in this workout.</p>"}
+  ${session.restExerciseId ? renderRestBar(session) : ""}`;
+}
+
+function renderHistory() {
+  historyCount.textContent = String(progress.history.length);
+  if (progress.history.length === 0) {
+    historyList.innerHTML = "<p class=\"empty-state\">Finished workouts will appear here.</p>";
+    return;
+  }
+
+  const canEdit = !progress.active;
+  historyList.innerHTML = progress.history.map((session, index) => {
+    const exerciseRows = session.exercises.map((exercise) => {
+      const sets = exercise.sets.length
+        ? `<ul class=\"history-sets\">${exercise.sets.map((set, setIndex) => `<li>Set ${setIndex + 1}: ${set.weight == null ? "— kg" : `${formatWeight(set.weight)} kg`} × ${set.reps === null ? "—" : set.reps} reps</li>`).join("")}</ul>`
+        : "<p class=\"muted\">No sets logged.</p>";
+      return `<li><strong>${escapeHTML(exercise.name)}</strong>${sets}</li>`;
+    }).join("");
+    const sessionId = escapeHTML(session.id);
+    const totalSets = session.exercises.reduce((count, exercise) => count + exercise.sets.filter((set) => set.reps !== null).length, 0);
+    const duration = formatDurationLong((Date.parse(session.finishedAt) - Date.parse(session.startedAt)) / 1000);
+    return `<div class=\"history-entry\">
+      <div class=\"history-entry-header\">
+        <span class=\"history-index\">${String(index + 1).padStart(2, "0")}</span>
+        <details class=\"history-record\">
+          <summary>
+            <span>${escapeHTML(sessionDisplayName(session))}</span>
+            <span class="history-meta"><span class="history-stats">${totalSets} sets · ${duration}</span><span class="muted">${formatDate(session.finishedAt)}</span></span>
+          </summary>
+          <ol class=\"history-exercises\">${exerciseRows}</ol>
+        </details>
+        <div class=\"history-actions\">
+          <button class=\"icon-button\" type=\"button\" data-edit-history=\"${sessionId}\" title=\"Edit workout\" aria-label=\"Edit workout ${session.workoutKey}\" ${canEdit ? "" : "disabled"}>${PENCIL_ICON}</button>
+          <button class=\"icon-button button-danger\" type=\"button\" data-delete-history=\"${sessionId}\" title=\"Delete workout\" aria-label=\"Delete workout ${session.workoutKey}\">${X_ICON}</button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function editHistoryWorkout(id) {
+  if (progress.active) return;
+  const index = progress.history.findIndex((session) => session.id === id);
+  if (index < 0) return;
+  const [session] = progress.history.splice(index, 1);
+  session.finishedAt = null;
+  session.exercises.forEach((exercise) => {
+    if (exercise.sets.some((set) => Number.isInteger(set.reps))) exercise.skipped = false;
+  });
+  session.currentExerciseId = session.exercises.find((exercise) => !isResolved(exercise))?.id ?? null;
+  clearRestTimer(session);
+  progress.active = session;
+  showingWorkout = true;
+  editingSet = null;
+  expandedExercises.clear();
+  commit(`${sessionDisplayName(session)} reopened for editing.`);
+}
+
+function deleteHistoryWorkout(id) {
+  const session = progress.history.find((item) => item.id === id);
+  if (!session || !window.confirm(`Delete finished ${sessionDisplayName(session)} from history?`)) return;
+  progress.history = progress.history.filter((item) => item.id !== id);
+  commit(`${sessionDisplayName(session)} deleted from history.`);
+}
+
+function renderStatus() {
+  statusElement.textContent = storageReadError || storageWriteError || statusMessage;
+}
+
+function remainingRestSeconds(session) {
+  if (session.restRemainingSeconds !== null) return session.restRemainingSeconds;
+  if (!session.restStartedAt) return 0;
+  const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(session.restStartedAt)) / 1000));
+  return Math.max(0, session.restTargetSeconds - elapsed);
+}
+
+function primeRestAudio() {
+  const AudioContextType = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextType) return;
+  try {
+    audioContext ??= new AudioContextType();
+    if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+  } catch {}
+}
+
+function playRestSound() {
+  if (!audioContext) return false;
+  try {
+    if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+    const now = audioContext.currentTime;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(880, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.71);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function markRestFinished(session) {
+  if (!session.restSoundPlayed) session.restSoundPlayed = playRestSound();
+}
+
+function updateRestClock() {
+  const session = progress.active;
+  if (!session?.restExerciseId) {
+    if (timerInterval !== null) window.clearInterval(timerInterval);
+    timerInterval = null;
+    return;
+  }
+
+  if (session.restStartedAt && !session.restSoundPlayed && timerInterval === null) {
+    timerInterval = window.setInterval(updateRestClock, 1000);
+  } else if ((!session.restStartedAt || session.restSoundPlayed) && timerInterval !== null) {
+    window.clearInterval(timerInterval);
+    timerInterval = null;
+  }
+
+  const remaining = remainingRestSeconds(session);
+  const bar = activeContainer.querySelector(".rest-bar");
+  if (bar) bar.classList.toggle("is-done", remaining === 0);
+  const clock = activeContainer.querySelector("[data-rest-clock]");
+  if (clock) clock.textContent = formatDuration(remaining);
+  const total = activeContainer.querySelector("[data-rest-total]");
+  if (total) {
+    const exercise = session.exercises.find((item) => item.id === session.restExerciseId);
+    total.textContent = `${remaining === 0 ? "READY" : `/ ${formatDuration(session.restTargetSeconds)}`}${exercise ? ` · ${exercise.name}` : ""}`;
+  }
+  const subButton = activeContainer.querySelector("[data-rest-adjust='-15']");
+  if (subButton) subButton.disabled = remaining === 0;
+  const pauseButton = activeContainer.querySelector("[data-rest-pause]");
+  if (pauseButton) pauseButton.disabled = remaining === 0;
+  const fill = activeContainer.querySelector("[data-rest-fill]");
+  if (fill) fill.style.width = `${session.restTargetSeconds > 0 ? (remaining / session.restTargetSeconds) * 100 : 0}%`;
+  if (remaining === 0 && !session.restSoundPlayed) {
+    markRestFinished(session);
+    saveProgress();
+    statusMessage = "Rest timer finished.";
+    renderStatus();
+    if (timerInterval !== null) window.clearInterval(timerInterval);
+    timerInterval = null;
+  }
+}
+
+function render() {
+  const showingActive = Boolean(showingWorkout && progress.active);
+  picker.hidden = showingActive;
+  progressPanel.hidden = showingActive;
+  activeContainer.hidden = !showingActive;
+  renderActiveBanner();
+  renderWorkoutOptions();
+  renderWorkoutList();
+  activeContainer.innerHTML = showingActive ? renderActiveWorkout(progress.active) : "";
+  historyList.innerHTML = "";
+  renderHistory();
+  exportButton.disabled = Boolean(storageReadError);
+  renderStatus();
+  updateRestClock();
+}
+
+function saveProgress() {
+  if (storageReadError) return false;
+  try {
+    localStorage.setItem(STORAGE_KEY, serializeProgress(progress));
+    storageWriteError = null;
+    return true;
+  } catch {
+    storageWriteError = "Could not save to this browser. Export a JSON backup before leaving this page.";
+    return false;
+  }
+}
+
+function commit(message) {
+  if (storageReadError) {
+    renderStatus();
+    return;
+  }
+  saveProgress();
+  statusMessage = message;
+  render();
+}
+
+function startWorkout(key) {
+  if (storageReadError || progress.active) return;
+  const workout = allWorkouts().find((item) => item.key === key);
+  if (!workout) return;
+  progress.active = createSession(workout);
+  showingWorkout = true;
+  editingSet = null;
+  expandedExercises.clear();
+  commit(`${workoutDisplayName(workout)} started.`);
+}
+
+function clearRestTimer(session) {
+  session.restStartedAt = null;
+  session.restExerciseId = null;
+  session.restTargetSeconds = 0;
+  session.restRemainingSeconds = null;
+  session.restSoundPlayed = false;
+}
+
+function beginRest(session, exercise) {
+  primeRestAudio();
+  session.restStartedAt = new Date().toISOString();
+  session.restExerciseId = exercise.id;
+  session.restTargetSeconds = exercise.restSeconds;
+  session.restRemainingSeconds = null;
+  session.restSoundPlayed = false;
+}
+
+function startRest(id) {
+  const session = progress.active;
+  const exercise = session?.exercises.find((item) => item.id === id);
+  if (!session || !exercise || exercise.skipped) return;
+  beginRest(session, exercise);
+  commit(`Rest timer started for ${exercise.name}.`);
+}
+
+function stopRest() {
+  const session = progress.active;
+  if (!session?.restExerciseId) return;
+  clearRestTimer(session);
+  commit("Rest timer stopped.");
+}
+
+function adjustRest(deltaSeconds) {
+  const session = progress.active;
+  if (!session?.restExerciseId) return;
+  const next = Math.max(0, Math.min(3600, remainingRestSeconds(session) + deltaSeconds));
+  if (session.restStartedAt) {
+    session.restStartedAt = new Date().toISOString();
+    session.restTargetSeconds = next;
+    session.restRemainingSeconds = null;
+  } else {
+    session.restRemainingSeconds = next;
+    session.restTargetSeconds = Math.max(session.restTargetSeconds, next);
+  }
+  if (next === 0) {
+    session.restStartedAt = null;
+    session.restRemainingSeconds = 0;
+    primeRestAudio();
+    markRestFinished(session);
+  } else {
+    session.restSoundPlayed = false;
+    if (!session.restStartedAt && session.restRemainingSeconds > 0 && deltaSeconds > 0) {
+      session.restTargetSeconds = next;
+      session.restRemainingSeconds = null;
+      session.restStartedAt = new Date().toISOString();
+    }
+  }
+  commit(next === 0 ? "Rest timer finished." : `Rest timer set to ${formatDuration(next)}.`);
+}
+
+function pauseOrContinueRest() {
+  const session = progress.active;
+  if (!session?.restExerciseId) return;
+  if (session.restStartedAt) {
+    session.restRemainingSeconds = remainingRestSeconds(session);
+    session.restStartedAt = null;
+    if (session.restRemainingSeconds === 0) {
+      primeRestAudio();
+      markRestFinished(session);
+    }
+    commit("Rest timer paused.");
+  } else if (session.restRemainingSeconds !== null) {
+    session.restTargetSeconds = session.restRemainingSeconds;
+    session.restRemainingSeconds = null;
+    session.restStartedAt = new Date().toISOString();
+    session.restSoundPlayed = false;
+    primeRestAudio();
+    commit("Rest timer continued.");
+  }
+}
+
+function readSetValues(form) {
+  const reps = Number(form.elements.namedItem("reps").value);
+  const rawWeight = String(form.elements.namedItem("weight").value).trim();
+  const weight = rawWeight === "" ? null : Number(rawWeight);
+  if (!Number.isInteger(reps) || reps < 1 || reps > 500 || (weight !== null && (!Number.isFinite(weight) || weight < 0))) {
+    statusMessage = "Enter 1–500 reps and a nonnegative weight, or leave weight blank.";
+    renderStatus();
+    return null;
+  }
+  return { reps, weight };
+}
+
+function logQuickSet(form) {
+  const session = progress.active;
+  const exercise = session?.exercises.find((item) => item.id === form.dataset.exerciseId);
+  if (!session || !exercise || exercise.skipped) return;
+  const values = readSetValues(form);
+  if (!values) return;
+  exercise.sets.push({ ...values, loggedAt: new Date().toISOString() });
+  if (isResolved(exercise)) expandedExercises.delete(exercise.id);
+  session.currentExerciseId = session.exercises.find((item) => !isResolved(item))?.id ?? null;
+  editingSet = null;
+  beginRest(session, exercise);
+  commit(`Set logged for ${exercise.name}. Rest timer started.`);
+}
+
+function skipExercise(id) {
+  const session = progress.active;
+  const exercise = session?.exercises.find((item) => item.id === id);
+  if (!session || !exercise || exercise.skipped) return;
+  const index = session.exercises.indexOf(exercise);
+  const next = nextPendingExercise(session, index);
+  expandedExercises.delete(id);
+  if (editingSet?.exerciseId === id) editingSet = null;
+  if (!next || next.id === id) {
+    statusMessage = `No other pending exercises after ${exercise.name}.`;
+    renderStatus();
+    return;
+  }
+  session.currentExerciseId = next.id;
+  commit(`Moved to ${next.name}.`);
+}
+
+function deleteExercise(id) {
+  const session = progress.active;
+  const exercise = session?.exercises.find((item) => item.id === id);
+  if (!session || !exercise || exercise.skipped) return;
+  const loggedSets = exercise.sets.filter((set) => set.reps !== null).length;
+  if (loggedSets && !window.confirm(`Delete ${exercise.name} from this workout? Its ${loggedSets} logged set(s) will remain in the saved record.`)) return;
+
+  const wasCurrent = session.currentExerciseId === id;
+  const index = session.exercises.indexOf(exercise);
+  exercise.skipped = true;
+  if (session.restExerciseId === id) clearRestTimer(session);
+  if (wasCurrent) session.currentExerciseId = nextPendingExercise(session, index)?.id ?? null;
+  if (editingSet?.exerciseId === id) editingSet = null;
+  commit(`${exercise.name} deleted from this workout.`);
+}
+function deleteSet(exerciseId, setIndex) {
+  const session = progress.active;
+  const exercise = session?.exercises.find((item) => item.id === exerciseId);
+  const set = exercise?.sets[setIndex];
+  if (!session || !exercise || !set) return;
+  if ((set.reps !== null || set.weight !== null) && !window.confirm(`Delete set ${setIndex + 1} from ${exercise.name}?`)) return;
+
+  exercise.sets.splice(setIndex, 1);
+  if (editingSet?.exerciseId === exerciseId) {
+    if (editingSet.index === setIndex) editingSet = null;
+    else if (editingSet.index > setIndex) editingSet.index -= 1;
+  }
+  session.currentExerciseId = session.exercises.find((item) => !isResolved(item))?.id ?? null;
+  commit(`Set deleted from ${exercise.name}.`);
+}
+
+function moveExercise(id, direction) {
+  const session = progress.active;
+  if (!session) return;
+  const visible = session.exercises.filter((exercise) => !exercise.skipped);
+  const index = visible.findIndex((exercise) => exercise.id === id);
+  const target = index + (direction === "up" ? -1 : 1);
+  if (index < 0 || target < 0 || target >= visible.length) return;
+  const first = session.exercises.indexOf(visible[index]);
+  const second = session.exercises.indexOf(visible[target]);
+  [session.exercises[first], session.exercises[second]] = [session.exercises[second], session.exercises[first]];
+  commit("Exercise order updated.");
+}
+
+function renameExercise(form) {
+  const session = progress.active;
+  if (!session) return;
+  const exercise = session.exercises.find((item) => item.id === form.dataset.exerciseId);
+  const name = String(new FormData(form).get("name") ?? "").trim();
+  if (!exercise || !name || name.length > 100) {
+    statusMessage = "Enter an exercise name with 1–100 characters.";
+    renderStatus();
+    return;
+  }
+  exercise.name = name;
+  commit(`Renamed to ${name}.`);
+}
+
+function openSetEditor(row) {
+  editingSet = { exerciseId: row.dataset.editSet, index: Number(row.dataset.setIndex) };
+  render();
+  activeContainer.querySelector("[data-save-set] [name='reps']")?.focus();
+}
+
+function saveSet(form) {
+  const session = progress.active;
+  const exercise = session?.exercises.find((item) => item.id === form.dataset.exerciseId);
+  const setIndex = Number(form.dataset.setIndex);
+  const set = exercise?.sets[setIndex];
+  if (!session || !set) return;
+  const values = readSetValues(form);
+  if (!values) return;
+  const wasDraft = set.reps === null;
+  set.reps = values.reps;
+  set.weight = values.weight;
+  if (wasDraft) set.loggedAt = new Date().toISOString();
+  if (isResolved(exercise)) expandedExercises.delete(exercise.id);
+  session.currentExerciseId = session.exercises.find((item) => !isResolved(item))?.id ?? null;
+  editingSet = null;
+  if (wasDraft) beginRest(session, exercise);
+  commit(wasDraft ? "Set saved. Rest timer started." : "Set updated.");
+}
+
+function finalizeWorkout(session) {
+  session.exercises = session.exercises.flatMap((exercise) => {
+    const sets = exercise.sets.filter((set) => Number.isInteger(set.reps));
+    if (sets.length === 0) return [];
+    return [{ ...exercise, sets, skipped: exercise.skipped || sets.length < exercise.setCount }];
+  });
+  session.finishedAt = new Date().toISOString();
+  session.currentExerciseId = null;
+  clearRestTimer(session);
+}
+
+function finishWorkout(confirmWhenComplete = false) {
+  const session = progress.active;
+  if (!session) return;
+  const complete = allResolved(session);
+  if (!complete && !window.confirm("Finish this workout now? Unlogged exercises and empty sets will be removed.")) return;
+  if (complete && confirmWhenComplete && !window.confirm(`Finish and save ${sessionDisplayName(session)} to your workout log?`)) return;
+  finalizeWorkout(session);
+  progress.history.unshift(session);
+  progress.active = null;
+  showingWorkout = false;
+  editingSet = null;
+  expandedExercises.clear();
+  commit(`${sessionDisplayName(session)} finished.`);
+}
+
+function backToHome() {
+  if (!progress.active) return;
+  showingWorkout = false;
+  editingSet = null;
+  commit(`${sessionDisplayName(progress.active)} saved. Continue from home.`);
+}
+
+function continueWorkout() {
+  if (!progress.active) return;
+  showingWorkout = true;
+  if (progress.active.restExerciseId) primeRestAudio();
+  commit(`${sessionDisplayName(progress.active)} continued.`);
+}
+
+workoutOptions.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-start]");
+  if (button && !button.disabled) startWorkout(button.dataset.start);
+});
+
+activeBanner.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.matches("[data-continue]")) continueWorkout();
+  else if (button.matches("[data-finish]")) finishWorkout(true);
+});
+
+historyList.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.matches("[data-edit-history]")) editHistoryWorkout(button.dataset.editHistory);
+  else if (button.matches("[data-delete-history]")) deleteHistoryWorkout(button.dataset.deleteHistory);
+});
+
+activeContainer.addEventListener("submit", (event) => {
+  const form = event.target.closest("form");
+  if (!form) return;
+  if (form.matches("[data-save-set]")) {
+    event.preventDefault();
+    saveSet(form);
+  } else if (form.matches("[data-quick-set]")) {
+    event.preventDefault();
+    logQuickSet(form);
+  } else if (form.matches("[data-rename-exercise]")) {
+    event.preventDefault();
+    renameExercise(form);
+  }
+});
+
+activeContainer.addEventListener("click", (event) => {
+  const editRow = event.target.closest("[data-edit-set]");
+  if (editRow) {
+    openSetEditor(editRow);
+    return;
+  }
+  const expand = event.target.closest("[data-expand]");
+  if (expand) {
+    const id = expand.dataset.expand;
+    if (expandedExercises.has(id)) expandedExercises.delete(id);
+    else expandedExercises.add(id);
+    render();
+    return;
+  }
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.matches("[data-back]")) backToHome();
+  else if (button.matches("[data-finish]")) finishWorkout();
+  else if (button.matches("[data-rest]")) startRest(button.dataset.rest);
+  else if (button.matches("[data-skip]")) skipExercise(button.dataset.skip);
+  else if (button.matches("[data-rest-adjust]")) adjustRest(Number(button.dataset.restAdjust));
+  else if (button.matches("[data-rest-pause]")) pauseOrContinueRest();
+  else if (button.matches("[data-rest-stop]")) stopRest();
+  else if (button.matches("[data-delete-set]")) deleteSet(button.dataset.deleteSet, Number(button.dataset.setIndex));
+  else if (button.matches("[data-cancel-edit]")) {
+    editingSet = null;
+    render();
+  } else if (button.matches("[data-delete]")) deleteExercise(button.dataset.delete);
+  else if (button.matches("[data-rename-toggle]")) {
+    const form = button.closest(".exercise-card").querySelector("[data-rename-exercise]");
+    form.hidden = !form.hidden;
+    button.setAttribute("aria-expanded", String(!form.hidden));
+    if (!form.hidden) form.elements.namedItem("name").focus();
+  } else if (button.matches("[data-move]")) moveExercise(button.dataset.exerciseId, button.dataset.move);
+  const menu = button.closest(".exercise-menu");
+  if (menu) menu.open = false;
+});
+
+// Close exercise menus when tapping elsewhere.
+document.addEventListener("click", (event) => {
+  document.querySelectorAll(".exercise-menu[open]").forEach((menu) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+});
+
+activeContainer.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    const renameForm = event.target.closest("[data-rename-exercise]");
+    if (renameForm) {
+      renameForm.hidden = true;
+      const toggle = renameForm.closest(".exercise-card")?.querySelector("[data-rename-toggle]");
+      toggle?.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (editingSet && event.target.closest("[data-save-set]")) {
+      editingSet = null;
+      render();
+    }
+    return;
+  }
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const row = event.target.closest("[data-edit-set]");
+  if (row) {
+    event.preventDefault();
+    openSetEditor(row);
+  }
+});
+
+newWorkoutButton.addEventListener("click", () => {
+  openWorkoutForm(null);
+  workoutForm.hidden = false;
+  workoutForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  workoutForm.querySelector("[name='name']").focus();
+});
+
+workoutForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveWorkout(workoutForm);
+});
+
+workoutForm.querySelector("[data-cancel-workout]").addEventListener("click", () => {
+  workoutForm.hidden = true;
+  editingWorkoutId = null;
+});
+
+workoutForm.querySelector("[data-add-exercise]").addEventListener("click", () => {
+  if (readExerciseRows().length >= 50) return;
+  renderExerciseEditor([...readExerciseRows(), { name: "", sets: 3, repTarget: "8–12", restSeconds: 90 }]);
+});
+
+exerciseEditor.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-remove-exercise]");
+  if (!button) return;
+  const rows = readExerciseRows();
+  rows.splice(Number(button.dataset.removeExercise), 1);
+  renderExerciseEditor(rows);
+});
+
+customList.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.matches("[data-edit-workout]")) {
+    const workout = progress.customWorkouts.find((item) => item.key === button.dataset.editWorkout);
+    if (!workout) return;
+    openWorkoutForm(workout);
+    workoutForm.hidden = false;
+    workoutForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } else if (button.matches("[data-delete-workout]")) {
+    deleteCustomWorkout(button.dataset.deleteWorkout);
+  }
+});
+
+exportButton.addEventListener("click", () => {
+  if (storageReadError) return;
+  const blob = new Blob([serializeProgress(progress)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `rep-rest-progress-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  statusMessage = "JSON backup exported.";
+  renderStatus();
+});
+
+importButton.addEventListener("click", () => importFile.click());
+importFile.addEventListener("change", async () => {
+  const file = importFile.files?.[0];
+  if (!file) return;
+  try {
+    if (file.size > 5_000_000) throw new Error("The progress file is larger than 5 MB.");
+    const imported = parseProgressJSON(await file.text());
+    const merged = mergeProgress(progress, imported);
+    const additions = (merged.history.length - progress.history.length)
+      + (merged.customWorkouts.length - progress.customWorkouts.length)
+      + (merged.active && !progress.active ? 1 : 0);
+    if (additions === 0) {
+      statusMessage = "Import skipped — this file adds nothing new.";
+      renderStatus();
+      return;
+    }
+    progress = merged;
+    storageReadError = null;
+    storageWriteError = null;
+    showingWorkout = false;
+    editingSet = null;
+    expandedExercises.clear();
+    statusMessage = `Imported ${additions} new workout record${additions === 1 ? "" : "s"} from the file.`;
+    saveProgress();
+    render();
+  } catch (error) {
+    statusMessage = `Import failed: ${error.message}`;
+    renderStatus();
+  } finally {
+    importFile.value = "";
+  }
+});
+
+render();
+
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {
+    statusMessage = "Offline caching is unavailable. Serve this app from HTTPS or localhost.";
+    renderStatus();
+  });
+}
