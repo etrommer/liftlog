@@ -36,6 +36,7 @@ const exerciseEditor = document.querySelector("#exercise-editor");
 const plateDialog = document.querySelector("#plate-dialog");
 const plateTotal = document.querySelector("#plate-total");
 const plateSide = document.querySelector("#plate-side");
+const platesPanel = document.querySelector("#plates-panel");
 const plateNote = document.querySelector("#plate-note");
 const PENCIL_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>';
 editWorkoutsButton.innerHTML = PENCIL_ICON;
@@ -728,6 +729,7 @@ function render() {
   const showingActive = Boolean(showingWorkout && progress.active);
   picker.hidden = showingActive;
   for (const panel of progressPanels) panel.hidden = showingActive;
+  platesPanel.hidden = showingActive;
   activeContainer.hidden = !showingActive;
   renderActiveBanner();
   renderWorkoutOptions();
