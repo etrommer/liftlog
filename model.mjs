@@ -3,36 +3,47 @@ export const PROGRESS_FORMAT = "rep-rest-progress";
 export const PROGRESS_VERSION = 1;
 export const MAX_IMPORT_CHARS = 5_000_000;
 
+export const BAR_WEIGHT_KG = 20;
+export const PLATE_SIZES_KG = [25, 20, 15, 10, 5, 2.5, 1.25];
+
+export function plateLoading(weight, plateSizes = PLATE_SIZES_KG) {
+  const perSide = Math.round(((Number(weight) - BAR_WEIGHT_KG) / 2) * 100) / 100;
+  if (!(perSide > 0)) return { perSide: 0, plates: [], leftover: 0 };
+  const plates = [];
+  let remaining = perSide;
+  for (const plate of plateSizes) {
+    while (remaining >= plate) {
+      plates.push(plate);
+      remaining = Math.round((remaining - plate) * 100) / 100;
+    }
+  }
+  return { perSide, plates, leftover: remaining };
+}
+
 export const DEFAULT_WORKOUTS = [
   {
     key: "A",
     name: "Workout A",
     exercises: [
-      { name: "Back squat", setCount: 3, repTarget: "3–5", restSeconds: 180 },
-      { name: "Bench press", setCount: 3, repTarget: "3–5", restSeconds: 180 },
-      { name: "Romanian deadlift", setCount: 3, repTarget: "6–8", restSeconds: 120 },
-      { name: "Chest-supported row", setCount: 3, repTarget: "6–10", restSeconds: 90 },
-      { name: "Incline dumbbell press", setCount: 2, repTarget: "8–12", restSeconds: 75 },
-      { name: "Seated leg curl", setCount: 2, repTarget: "10–15", restSeconds: 75 },
-      { name: "Lateral raise", setCount: 2, repTarget: "12–20", restSeconds: 60 },
-      { name: "Cable curl", setCount: 2, repTarget: "8–15", restSeconds: 60 },
-      { name: "Rope pressdown", setCount: 2, repTarget: "8–15", restSeconds: 60 },
-      { name: "Standing calf raise", setCount: 2, repTarget: "10–15", restSeconds: 75 }
+      { name: "Hack squat", setCount: 3, repTarget: "8–10", restSeconds: 180 },
+      { name: "Shallow incline dumbbell press", setCount: 3, repTarget: "8–10", restSeconds: 150 },
+      { name: "Neutral-grip pull-up", setCount: 3, repTarget: "6–10", restSeconds: 150 },
+      { name: "Seated leg curl", setCount: 3, repTarget: "10–12", restSeconds: 90 },
+      { name: "Cable lateral raise", setCount: 3, repTarget: "12–15", restSeconds: 60 },
+      { name: "Overhead cable triceps extension", setCount: 2, repTarget: "10–12", restSeconds: 60 }
     ]
   },
   {
     key: "B",
     name: "Workout B",
     exercises: [
-      { name: "Deadlift", setCount: 3, repTarget: "3–5", restSeconds: 180 },
-      { name: "Overhead press", setCount: 3, repTarget: "4–6", restSeconds: 150 },
-      { name: "Weighted pull-up", setCount: 3, repTarget: "5–8", restSeconds: 120 },
-      { name: "Leg press", setCount: 3, repTarget: "8–12", restSeconds: 90 },
-      { name: "Machine chest press", setCount: 2, repTarget: "8–12", restSeconds: 75 },
-      { name: "Cable row", setCount: 2, repTarget: "8–12", restSeconds: 75 },
-      { name: "Calf raise", setCount: 2, repTarget: "10–15", restSeconds: 75 },
-      { name: "Cable curl", setCount: 2, repTarget: "8–15", restSeconds: 60 },
-      { name: "Overhead cable triceps extension", setCount: 2, repTarget: "8–15", restSeconds: 60 }
+      { name: "Romanian deadlift", setCount: 3, repTarget: "8–10", restSeconds: 180 },
+      { name: "Chest-supported T-bar row", setCount: 3, repTarget: "8–12", restSeconds: 150 },
+      { name: "Pec deck chest fly", setCount: 3, repTarget: "10–15", restSeconds: 60 },
+      { name: "Leg extension", setCount: 3, repTarget: "12–15", restSeconds: 90 },
+      { name: "Cable straight-arm pulldown", setCount: 2, repTarget: "12–15", restSeconds: 60 },
+      { name: "Seated incline dumbbell curl", setCount: 2, repTarget: "10–12", restSeconds: 60 },
+      { name: "Seated cable rear fly", setCount: 2, repTarget: "12–15", restSeconds: 60 }
     ]
   }
 ];
@@ -282,7 +293,7 @@ export function parseProgressJSON(text) {
   }
 
   if (!isRecord(value) || value.format !== PROGRESS_FORMAT || value.version !== PROGRESS_VERSION) {
-    throw new Error("This is not a supported Rep & Rest progress file.");
+    throw new Error("This is not a supported Liftlog progress file.");
   }
   if (value.active !== null && !isRecord(value.active)) throw new Error("Active workout data is invalid.");
   if (!Array.isArray(value.history) || value.history.length > 5000) throw new Error("Workout history is invalid.");

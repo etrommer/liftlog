@@ -6,6 +6,7 @@ import {
   emptyProgress,
   mergeProgress,
   parseProgressJSON,
+  plateLoading,
   serializeProgress
 } from "./model.mjs";
 
@@ -242,4 +243,16 @@ test("re-merging the same file adds nothing", () => {
   const twice = mergeProgress(once, file);
   assert.equal(twice.history.length, once.history.length);
   assert.equal(twice.customWorkouts.length, once.customWorkouts.length);
+});
+
+test("plate loading splits the loadable weight across both sides", () => {
+  assert.deepEqual(plateLoading(100), { perSide: 40, plates: [25, 15], leftover: 0 });
+  assert.deepEqual(plateLoading(60), { perSide: 20, plates: [20], leftover: 0 });
+  assert.deepEqual(plateLoading(62.5), { perSide: 21.25, plates: [20, 1.25], leftover: 0 });
+  assert.deepEqual(plateLoading(20), { perSide: 0, plates: [], leftover: 0 });
+});
+
+test("plate loading only uses the available plates", () => {
+  assert.deepEqual(plateLoading(100, [25, 10]), { perSide: 40, plates: [25, 10], leftover: 5 });
+  assert.deepEqual(plateLoading(60, []), { perSide: 20, plates: [], leftover: 20 });
 });

@@ -1,0 +1,16 @@
+{
+  "name": "Liftlog",
+  "short_name": "Liftlog",
+  "description": "Log workout reps and rest times, offline.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#f5f5f3",
+  "background_color": "#f5f5f3",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

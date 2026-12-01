@@ -3,18 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0a0c0f">
+  <meta name="theme-color" content="#f5f5f3">
   <meta name="description" content="Log workout reps and rest times, offline.">
-  <title>Rep &amp; Rest</title>
+  <title>Liftlog</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
 </head>
 <body>
+  <!-- avoid-ai-design-ignore: K7 — :focus-visible outlines are defined in styles.css (button/input/summary), not inline here -->
   <header class="app-header">
     <div>
-      <p class="eyebrow">TRAINING LOG</p>
-      <h1>Rep &amp; Rest</h1>
+      <h1>Liftlog</h1>
     </div>
-    <span class="privacy-label">Local · On device</span>
+    <span class="privacy-label">Local, on device</span>
   </header>
 
   <main>
@@ -23,24 +26,26 @@
     <section class="panel picker-panel" id="workout-picker" aria-labelledby="start-heading">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">WORKOUT PLAN</p>
-          <h2 id="start-heading">Start a workout</h2>
+          <h2 id="start-heading">Start workout</h2>
+        </div>
+        <div class="tool-buttons">
+          <button class="icon-button" id="edit-workouts" type="button" title="Edit workouts" aria-label="Edit workouts" aria-expanded="false" aria-controls="custom-details"></button>
         </div>
       </div>
       <div class="workout-options" id="workout-options"></div>
-      <details class="custom-details" open>
-        <summary>Manage workouts <span class="count-badge" id="custom-count">0</span></summary>
+      <details class="custom-details" id="custom-details" open hidden>
+        <summary>Your workouts <span class="count-badge" id="custom-count">0</span></summary>
         <div id="custom-list" class="custom-list"></div>
-        <button class="button-secondary add-workout-button" id="new-workout" type="button">＋ New workout</button>
+        <button class="button-secondary add-workout-button" id="new-workout" type="button">+ Add workout</button>
         <form class="workout-form" id="workout-form" hidden>
-          <h3 id="workout-form-title">New workout</h3>
+          <h3 id="workout-form-title">Add workout</h3>
           <div class="workout-form-grid">
             <label>Workout name<input name="name" type="text" maxlength="80" placeholder="e.g. Push day" required></label>
             <label>Key<input name="key" type="text" maxlength="6" placeholder="e.g. A" required></label>
           </div>
           <div id="exercise-editor"></div>
           <div class="form-actions">
-            <button class="button-secondary" type="button" data-add-exercise>＋ Add exercise</button>
+            <button class="button-secondary" type="button" data-add-exercise>+ Add exercise</button>
             <button class="button-secondary" type="button" data-cancel-workout>Cancel</button>
             <button class="button-primary" type="submit">Save workout</button>
           </div>
@@ -50,12 +55,26 @@
 
     <section class="active-section" id="active-workout" aria-live="off" hidden></section>
 
-    <section class="panel progress-panel" aria-labelledby="progress-heading">
+    <section class="panel progress-panel" aria-labelledby="stats-heading">
+      <div class="section-heading">
+        <div>
+          <h2 id="stats-heading">Statistics</h2>
+        </div>
+      </div>
+      <div class="trend-controls">
+        <label>Exercise<select id="trend-exercise"></select></label>
+        <label>Metric<select id="trend-metric">
+          <option value="oneRm">Est. 1RM (best set)</option>
+          <option value="volume">Volume (total kg)</option>
+        </select></label>
+      </div>
+      <div id="trend-chart" class="trend-chart"></div>
+    </section>
+
+    <section class="panel progress-panel" aria-labelledby="history-heading">
       <div class="progress-heading">
         <div>
-          <p class="eyebrow">BACKUP &amp; HISTORY</p>
-          <h2 id="progress-heading">Progress</h2>
-          <p class="muted">Export or import a JSON backup. <a class="sample-link" href="./sample-progress.json" download>Download a sample</a>.</p>
+          <h2 id="history-heading">Workout history <span class="count-badge" id="history-count">0</span></h2>
         </div>
         <div class="tool-buttons">
           <button class="button-secondary" id="export-button" type="button">Export JSON</button>
@@ -63,16 +82,35 @@
           <input id="import-file" type="file" accept="application/json,.json" hidden>
         </div>
       </div>
-      <details class="history-details" open>
-        <summary>Workout log <span class="count-badge" id="history-count">0</span></summary>
-        <div id="history-list" class="history-list"></div>
-      </details>
+      <div id="history-list" class="history-list"></div>
+      <p class="sample-line"><a class="sample-link" href="./sample-progress.json" download>Download a sample</a></p>
+    </section>
+
+    <section class="panel" aria-labelledby="plates-heading">
+      <div class="section-heading">
+        <div>
+          <h2 id="plates-heading">Plates</h2>
+        </div>
+      </div>
+      <div class="plate-options" id="plate-options"></div>
     </section>
 
     <footer class="app-footer">
       <p class="status-message" id="app-status" role="status" aria-live="polite">Changes save automatically in this browser.</p>
     </footer>
   </main>
+
+  <dialog class="plate-dialog" id="plate-dialog" aria-labelledby="plate-title">
+    <form method="dialog">
+      <h3 id="plate-title">Plate loading</h3>
+      <p class="plate-total" id="plate-total"></p>
+      <p class="plate-side" id="plate-side"></p>
+      <p class="plate-note" id="plate-note"></p>
+      <div class="plate-actions">
+        <button class="button-secondary" type="submit">Close</button>
+      </div>
+    </form>
+  </dialog>
 
   <script type="module" src="./app.mjs"></script>
 </body>

@@ -1,21 +1,34 @@
+/* Proposal A — Logbook: paper training journal. Cool white page, graphite ink,
+   competition red for the current set and primary action, green for done. */
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/archivo-latin.woff2") format("woff2");
+}
+
 :root {
-  color-scheme: dark;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: "Bahnschrift", "DIN Alternate", "Arial Narrow", "Franklin Gothic Medium", system-ui, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Consolas, monospace;
+  color-scheme: light;
+  font-family: "Archivo", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Archivo", system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  background: #0a0c0f;
-  color: #f2f1ec;
+  background: #f5f5f3;
+  color: #1d1d1f;
   font-size: 16px;
   line-height: 1.45;
-  --surface: #11141a;
-  --surface-raised: #171b22;
-  --border: #4a5463;
-  --muted: #98a2b3;
-  --accent: #ccff33;
-  --accent-ink: #131a02;
-  --danger: #ff8a75;
+  --surface: #fbfbfa;
+  --surface-raised: #ffffff;
+  --ink: #1d1d1f;
+  --border: #d9d9d4;
+  --muted: #5a5a60;
+  --accent: #c8102e;
+  --accent-ink: #ffffff;
+  --ok: #2e7d4f;
+  --danger: #99332e;
+  --shadow-lift: 0 1px 2px rgba(29, 29, 31, 0.05), 0 6px 16px rgba(29, 29, 31, 0.06);
+  --shadow-float: 0 2px 6px rgba(29, 29, 31, 0.08), 0 10px 28px rgba(29, 29, 31, 0.07);
 }
 
 * {
@@ -26,13 +39,12 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background:
-    radial-gradient(1100px 480px at 50% -8%, #12161d 0%, transparent 62%),
-    #0a0c0f;
+  background: #f5f5f3;
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -40,16 +52,14 @@ button {
   min-height: 40px;
   padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 3px;
   background: var(--surface-raised);
   color: inherit;
   cursor: pointer;
   touch-action: manipulation;
   font-family: var(--font-display);
   font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 
 button:hover:not(:disabled) {
@@ -68,14 +78,15 @@ button:disabled {
   opacity: 0.4;
 }
 
-input {
+input,
+select {
   width: 100%;
   min-width: 0;
   min-height: 42px;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 5px;
-  background: #0b0e12;
+  border-radius: 3px;
+  background: #ffffff;
   color: inherit;
 }
 
@@ -83,11 +94,8 @@ label {
   display: grid;
   gap: 4px;
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-size: 0.72rem;
+  font-weight: 500;
 }
 
 [hidden] {
@@ -121,8 +129,7 @@ h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
   font-weight: 700;
 }
 
@@ -130,7 +137,6 @@ h1 {
   margin-bottom: 0;
   font-size: clamp(1.7rem, 7vw, 2.3rem);
   line-height: 1.1;
-  letter-spacing: 0.06em;
 }
 
 h2 {
@@ -151,28 +157,22 @@ p {
 
 .eyebrow {
   margin-bottom: 6px;
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
 }
 
 .privacy-label {
   flex: 0 0 auto;
   padding: 5px 9px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 3px;
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
+  font-size: 0.72rem;
 }
 
 .muted,
-.section-heading p:not(.eyebrow),
-.progress-heading p:not(.eyebrow) {
+.sample-line {
   color: var(--muted);
   font-size: 0.85rem;
 }
@@ -181,7 +181,7 @@ p {
   margin-bottom: 14px;
   padding: 20px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 3px;
   background: var(--surface);
 }
 
@@ -220,12 +220,11 @@ p {
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--muted);
-  font-family: var(--font-mono);
+  border-radius: 3px;
+  color: var(--ink, #1d1d1f);
+  font-family: var(--font-display);
   font-size: 1.1rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -242,8 +241,8 @@ p {
 
 .workout-meta strong {
   font-family: var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .workout-meta small {
@@ -251,16 +250,6 @@ p {
   color: var(--muted);
   font-size: 0.74rem;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workout-choice .start-arrow {
-  margin-left: auto;
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
   white-space: nowrap;
 }
 
@@ -300,18 +289,33 @@ p {
   text-underline-offset: 3px;
 }
 
-.history-details {
-  padding-top: 13px;
-  border-top: 1px solid var(--border);
+.trend-controls {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.trend-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.trend-delta {
+  margin: 12px 0 6px;
+  color: var(--ink, #1d1d1f);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 summary {
   min-height: 36px;
   cursor: pointer;
   font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .count-badge {
@@ -321,23 +325,26 @@ summary {
   margin-left: 5px;
   place-items: center;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 3px;
   color: var(--muted);
-  font-family: var(--font-mono);
   font-size: 0.76rem;
-  font-weight: 400;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .history-list {
   display: grid;
   gap: 8px;
-  padding-top: 8px;
+}
+
+.sample-line {
+  margin-top: 12px;
 }
 
 .history-entry {
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 3px;
   background: var(--surface-raised);
 }
 
@@ -351,9 +358,8 @@ summary {
   flex: 0 0 auto;
   padding-top: 9px;
   color: var(--muted);
-  font-family: var(--font-mono);
   font-size: 0.74rem;
-  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
 }
 
 .history-record {
@@ -368,7 +374,6 @@ summary {
   justify-content: space-between;
   gap: 4px 10px;
   padding-block: 7px;
-  text-transform: none;
   letter-spacing: 0;
   font-size: 0.92rem;
 }
@@ -382,18 +387,18 @@ summary {
 }
 
 .history-stats {
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 500;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .history-record summary .muted {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   white-space: nowrap;
 }
+
 .history-actions {
   display: flex;
   flex: 0 0 auto;
@@ -413,8 +418,8 @@ summary {
 .history-sets > li {
   margin-top: 4px;
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Active workout — ledger rows on the canvas, no wrapping panel */
@@ -436,9 +441,9 @@ summary {
 }
 
 .session-progress {
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
+  color: var(--ink, #1d1d1f);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -463,16 +468,18 @@ summary {
   min-width: 0;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-left: 3px solid var(--border);
-  border-radius: 8px;
+  border-radius: 3px;
   background: var(--surface);
 }
 
 .exercise-card.is-current {
-  border-left-color: var(--accent);
-  background:
-    linear-gradient(90deg, rgba(204, 255, 51, 0.05), transparent 34%),
-    var(--surface);
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: var(--shadow-lift);
+}
+
+.exercise-card.is-current .exercise-index {
+  color: var(--accent);
 }
 
 .exercise-heading {
@@ -486,9 +493,8 @@ summary {
   flex: 0 0 auto;
   padding-top: 3px;
   color: var(--muted);
-  font-family: var(--font-mono);
+  font-family: var(--font-display);
   font-size: 0.74rem;
-  letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -511,11 +517,10 @@ summary {
   min-height: 34px;
   place-items: center;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 3px;
   font-size: 1.05rem;
   line-height: 1;
   letter-spacing: 0;
-  text-transform: none;
 }
 
 .exercise-menu summary::-webkit-details-marker {
@@ -536,9 +541,9 @@ summary {
   min-width: 190px;
   padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 3px;
   background: var(--surface-raised);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-float);
 }
 
 .exercise-menu-items button {
@@ -548,36 +553,68 @@ summary {
 }
 
 .exercise-meta {
-  margin: 10px 0 12px;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  letter-spacing: 0.02em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 24px;
+  margin: 12px 0 14px;
   font-variant-numeric: tabular-nums;
+}
+
+.exercise-meta .meta-item {
+  display: grid;
+  gap: 2px;
+}
+
+.exercise-meta .meta-label {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.exercise-meta strong {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.exercise-meta .meta-aside {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin-left: auto;
+}
+
+.exercise-meta .meta-date,
+.exercise-meta .meta-rest {
+  color: var(--muted);
+  font-size: 0.74rem;
 }
 
 .set-log {
   display: grid;
-  gap: 6px;
   margin: 0 0 10px;
-  padding: 0;
+  padding: 0 0 0 11px;
+  /* avoid-ai-design-ignore: K4 — green ledger margin marks logged sets; ghost list keeps grey at the same geometry so rows align */
+  border-left: 2px solid var(--ok);
   list-style: none;
 }
 
 .set-row {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
+  grid-template-columns: 52px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
   cursor: pointer;
 }
 
 .set-row:hover {
-  border-color: var(--accent);
+  background: rgba(200, 16, 46, 0.04);
 }
 
 .set-row:focus-visible {
@@ -587,17 +624,13 @@ summary {
 
 .set-number {
   color: var(--muted);
-  font-family: var(--font-mono);
   font-size: 0.72rem;
-  letter-spacing: 0.1em;
   font-variant-numeric: tabular-nums;
 }
 
 .set-values {
-  font-family: var(--font-mono);
   font-size: 1.02rem;
   font-weight: 700;
-  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
@@ -605,7 +638,6 @@ summary {
   color: var(--muted);
   font-size: 0.7rem;
   font-weight: 400;
-  letter-spacing: 0.06em;
 }
 
 .set-values em {
@@ -615,10 +647,26 @@ summary {
   font-weight: 400;
 }
 
-.set-check {
-  color: var(--accent);
-  font-size: 0.95rem;
-  font-weight: 800;
+.set-row.is-ghost {
+  cursor: default;
+  color: var(--ink);
+}
+
+.set-row.is-ghost:hover {
+  background: transparent;
+}
+
+.set-row.is-ghost .set-values {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ghost-list {
+  display: grid;
+  margin: 10px 0 0;
+  padding: 0 0 0 11px;
+  border-left: 2px solid var(--border);
+  list-style: none;
 }
 
 .set-edit-row {
@@ -628,7 +676,7 @@ summary {
   gap: 8px 10px;
   padding: 8px 10px;
   border: 1px solid var(--accent);
-  border-radius: 5px;
+  border-radius: 3px;
   background: var(--surface-raised);
 }
 
@@ -639,7 +687,7 @@ summary {
 }
 
 .set-edit-row .set-editor {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
 }
 
 .set-edit-row .set-editor label {
@@ -650,7 +698,6 @@ summary {
   min-height: 38px;
   padding: 6px 8px;
   text-align: center;
-  font-family: var(--font-mono);
   font-size: 1rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -669,21 +716,20 @@ summary {
 .set-edit-actions button {
   min-height: 30px;
   padding: 4px 8px;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
 }
 
 .quick-add {
-  grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) auto auto;
   margin-top: 10px;
   padding: 10px;
-  border: 1px dashed var(--border);
-  border-radius: 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
 }
 
 .quick-add.is-current {
-  border-style: solid;
   border-color: var(--accent);
-  background: rgba(204, 255, 51, 0.04);
+  background: rgba(200, 16, 46, 0.03);
 }
 
 .quick-add label {
@@ -694,7 +740,6 @@ summary {
   min-height: 38px;
   padding: 6px 8px;
   text-align: center;
-  font-family: var(--font-mono);
   font-size: 1rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -702,6 +747,125 @@ summary {
 
 .quick-add .button-primary {
   min-height: 38px;
+}
+
+.plate-button {
+  min-height: 38px;
+  padding: 6px 10px;
+  font-size: 0.72rem;
+}
+
+.plate-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+
+.plate-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.plate-option input {
+  width: auto;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+
+/* Olympic plate colours: 25 red, 20 blue, 15 yellow, 10 green, 5 white, change plates red/chrome. */
+.plate {
+  display: inline-grid;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 6px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.plate[data-size="25"],
+.plate[data-size="2.5"] {
+  border-color: #c8102e;
+  background: #c8102e;
+  color: #ffffff;
+}
+
+.plate[data-size="20"] {
+  border-color: #0033a0;
+  background: #0033a0;
+  color: #ffffff;
+}
+
+.plate[data-size="15"] {
+  border-color: #f2c800;
+  background: #f2c800;
+}
+
+.plate[data-size="10"] {
+  border-color: #00843d;
+  background: #00843d;
+  color: #ffffff;
+}
+
+.plate[data-size="5"] {
+  border-color: #b8b8b2;
+  background: #ffffff;
+}
+
+.plate[data-size="1.25"] {
+  border-color: #a7a9ac;
+  background: #a7a9ac;
+}
+
+.plate-dialog {
+  width: min(100% - 32px, 360px);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+}
+
+.plate-dialog::backdrop {
+  background: rgba(29, 29, 31, 0.45);
+}
+
+.plate-dialog h3 {
+  margin-bottom: 12px;
+}
+
+.plate-total {
+  margin-bottom: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.plate-side {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.plate-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.plate-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 
 .exercise-controls {
@@ -719,8 +883,9 @@ summary {
 .exercise-controls button {
   min-height: 32px;
   padding: 5px 10px;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
 }
+
 .icon-button {
   display: inline-grid;
   width: 40px;
@@ -756,7 +921,6 @@ summary {
 
 /* Collapsed exercise — one-line toggle row */
 .exercise-card.is-collapsed {
-  border-left-color: var(--border);
   opacity: 0.92;
 }
 
@@ -783,9 +947,9 @@ summary {
   overflow: hidden;
   font-family: var(--font-display);
   font-size: 0.92rem;
-  letter-spacing: 0.05em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -795,19 +959,17 @@ summary {
   margin-left: auto;
   overflow: hidden;
   color: var(--muted);
-  font-family: var(--font-mono);
   font-size: 0.74rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .exercise-state {
   flex: 0 0 auto;
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  color: var(--ok);
+  font-size: 0.7rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -818,6 +980,7 @@ summary {
 .exercise-heading .exercise-state {
   margin-left: auto;
 }
+
 /* Rest timer — sticky ledger bar with progress fill */
 .rest-bar {
   position: sticky;
@@ -832,22 +995,21 @@ summary {
   padding: 12px 16px;
   overflow: hidden;
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: 3px;
   background: var(--surface-raised);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 12px rgba(29, 29, 31, 0.16), 0 16px 40px rgba(29, 29, 31, 0.14);
 }
 
 .rest-bar.is-done {
-  background:
-    linear-gradient(90deg, rgba(204, 255, 51, 0.16), transparent 65%),
-    var(--surface-raised);
+  border-color: var(--ok);
+  background: var(--surface-raised);
 }
 
 .rest-fill {
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  background: rgba(204, 255, 51, 0.1);
+  background: rgba(200, 16, 46, 0.1);
 }
 
 .rest-info {
@@ -857,21 +1019,20 @@ summary {
   gap: 10px;
   min-width: 0;
 }
+
 .rest-clock {
   position: relative;
-  color: var(--accent);
-  font-family: var(--font-mono);
+  color: var(--ink, #1d1d1f);
+  font-family: var(--font-display);
   font-size: 1.45rem;
-  font-weight: 800;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
   line-height: 1;
 }
 
 .rest-total {
   position: relative;
   color: var(--muted);
-  font-family: var(--font-mono);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   min-width: 0;
@@ -881,7 +1042,7 @@ summary {
 }
 
 .rest-bar.is-done .rest-total {
-  color: var(--accent);
+  color: var(--ok);
   font-weight: 700;
 }
 
@@ -897,12 +1058,10 @@ summary {
   min-height: 40px;
   padding: 6px 8px;
   background: transparent;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.02em;
-  text-transform: none;
+  font-size: 0.74rem;
   font-variant-numeric: tabular-nums;
 }
+
 /* In-progress home banner */
 .active-banner {
   display: flex;
@@ -912,10 +1071,9 @@ summary {
   margin-bottom: 14px;
   padding: 16px 18px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
-  background:
-    linear-gradient(90deg, rgba(204, 255, 51, 0.07), transparent 55%),
-    var(--surface);
+  border-radius: 3px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lift);
 }
 
 .active-banner .eyebrow {
@@ -925,8 +1083,8 @@ summary {
 .active-banner strong {
   font-family: var(--font-display);
   font-size: 1.05rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .active-banner small {
@@ -969,7 +1127,7 @@ summary {
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 3px;
   background: var(--surface-raised);
 }
 
@@ -978,12 +1136,11 @@ summary {
   min-width: 34px;
   padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 3px;
   color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-family: var(--font-display);
+  font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
   text-align: center;
 }
 
@@ -996,8 +1153,8 @@ summary {
 .custom-meta strong {
   font-family: var(--font-display);
   font-size: 0.92rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .custom-meta small {
@@ -1025,7 +1182,7 @@ summary {
   margin-top: 12px;
   padding: 14px;
   border: 1px dashed var(--border);
-  border-radius: 8px;
+  border-radius: 3px;
   background: var(--surface-raised);
 }
 
@@ -1047,14 +1204,12 @@ summary {
   margin: 0;
   padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 3px;
 }
 
 .exercise-fields legend {
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.09em;
+  font-size: 0.7rem;
 }
 
 .exercise-fields .ex-name {
@@ -1063,7 +1218,6 @@ summary {
 
 .exercise-fields input {
   min-height: 38px;
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1087,17 +1241,15 @@ summary {
 
 .status-message {
   min-height: 1.5em;
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
+  color: var(--muted);
+  font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
 }
 
 .empty-state {
   padding: 12px 0;
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
+  font-size: 0.85rem;
 }
 
 @media (max-width: 560px) {
@@ -1113,6 +1265,7 @@ summary {
   .panel {
     padding: 16px;
   }
+
   .workout-options {
     grid-template-columns: 1fr;
   }
@@ -1158,6 +1311,7 @@ summary {
   .workout-form-grid {
     grid-template-columns: 1fr;
   }
+
   .workout-form .form-actions {
     justify-content: flex-start;
   }
