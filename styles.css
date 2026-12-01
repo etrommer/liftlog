@@ -162,15 +162,6 @@ p {
   font-weight: 600;
 }
 
-.privacy-label {
-  flex: 0 0 auto;
-  padding: 5px 9px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  color: var(--muted);
-  font-size: 0.72rem;
-}
-
 .muted,
 .sample-line {
   color: var(--muted);
@@ -443,16 +434,16 @@ summary {
 .session-progress {
   color: var(--ink, #1d1d1f);
   font-family: var(--font-display);
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .session-progress small {
   color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 400;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .exercise-list {
@@ -561,11 +552,6 @@ summary {
   font-variant-numeric: tabular-nums;
 }
 
-.exercise-meta .meta-item {
-  display: grid;
-  gap: 2px;
-}
-
 .exercise-meta .meta-label {
   color: var(--muted);
   font-size: 0.68rem;
@@ -584,13 +570,19 @@ summary {
   display: flex;
   gap: 12px;
   align-items: baseline;
+  align-self: end;
   margin-left: auto;
 }
 
-.exercise-meta .meta-date,
-.exercise-meta .meta-rest {
+.exercise-meta .meta-date {
   color: var(--muted);
   font-size: 0.74rem;
+}
+
+.exercise-meta .meta-column {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 28px;
 }
 
 .set-log {
@@ -750,6 +742,9 @@ summary {
 }
 
 .plate-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 38px;
   padding: 6px 10px;
   font-size: 0.72rem;
@@ -826,6 +821,27 @@ summary {
   background: #a7a9ac;
 }
 
+.plate-bars {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.plate-bar {
+  width: 4px;
+  min-width: 0;
+  height: 16px;
+  padding: 0;
+  border-radius: 1px;
+}
+
+.plate-bar[data-size="5"],
+.plate-bar[data-size="2.5"],
+.plate-bar[data-size="1.25"] {
+  width: 3px;
+  height: 12px;
+}
+
 .plate-dialog {
   width: min(100% - 32px, 360px);
   padding: 20px;
@@ -868,22 +884,44 @@ summary {
   margin-top: 16px;
 }
 
-.exercise-controls {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+.history-rows {
+  display: grid;
   gap: 8px;
-  margin-top: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
 }
 
-.exercise-controls:empty {
-  display: none;
+.history-row {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
 }
 
-.exercise-controls button {
-  min-height: 32px;
-  padding: 5px 10px;
-  font-size: 0.72rem;
+.history-date {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.history-sets {
+  font-variant-numeric: tabular-nums;
+}
+
+.github-link {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: var(--muted);
+}
+
+.github-link:hover {
+  color: var(--ink);
+}
+
+.github-link .icon {
+  width: 22px;
+  height: 22px;
 }
 
 .icon-button {
@@ -978,6 +1016,10 @@ summary {
 }
 
 .exercise-heading .exercise-state {
+  margin-left: 10px;
+}
+
+.exercise-heading .exercise-menu {
   margin-left: auto;
 }
 
@@ -995,9 +1037,19 @@ summary {
   padding: 12px 16px;
   overflow: hidden;
   border: 1px solid var(--accent);
-  border-radius: 3px;
+  border-radius: 14px;
   background: var(--surface-raised);
   box-shadow: 0 4px 12px rgba(29, 29, 31, 0.16), 0 16px 40px rgba(29, 29, 31, 0.14);
+}
+
+.rest-bar.is-leaving {
+  animation: rest-bar-fade 0.45s ease forwards;
+}
+
+@keyframes rest-bar-fade {
+  to {
+    opacity: 0;
+  }
 }
 
 .rest-bar.is-done {
@@ -1232,18 +1284,19 @@ summary {
   gap: 8px;
 }
 
-/* Footer chrome */
-.app-footer {
-  margin: 4px 2px 28px;
-  padding-left: 12px;
-  border-left: 2px solid var(--border);
-}
-
 .status-message {
-  min-height: 1.5em;
-  color: var(--muted);
+  margin: 0 2px 24px;
+  padding-left: 12px;
+  border-left: 2px solid var(--danger);
+  color: var(--danger);
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
+}
+
+.status-message:empty {
+  margin: 0;
+  padding: 0;
+  border-left-color: transparent;
 }
 
 .empty-state {
@@ -1327,10 +1380,6 @@ summary {
 }
 
 @media (max-width: 370px) {
-  .privacy-label {
-    max-width: 100px;
-  }
-
   .set-edit-row,
   .quick-add {
     grid-template-columns: 40px minmax(0, 1fr);

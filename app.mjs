@@ -37,6 +37,9 @@ const plateDialog = document.querySelector("#plate-dialog");
 const plateTotal = document.querySelector("#plate-total");
 const plateSide = document.querySelector("#plate-side");
 const platesPanel = document.querySelector("#plates-panel");
+const historyDialog = document.querySelector("#history-dialog");
+const historyTitle = document.querySelector("#history-title");
+const historyRows = document.querySelector("#history-rows");
 const plateNote = document.querySelector("#plate-note");
 const PENCIL_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>';
 editWorkoutsButton.innerHTML = PENCIL_ICON;
@@ -47,8 +50,12 @@ const STOP_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focu
 
 let storageReadError = null;
 let storageWriteError = null;
-let statusMessage = "Changes save automatically in this browser.";
+let statusError = null;
 let timerInterval = null;
+const REST_FADE_MS = 1000;
+let restFadeTimer = null;
+let restWasZero = false;
+let restLeaving = false;
 let showingWorkout = false;
 let editingSet = null;
 let editingWorkoutId = null;
@@ -68,7 +75,6 @@ function loadProgress() {
 }
 
 let progress = loadProgress();
-if (progress.active) statusMessage = `${sessionDisplayName(progress.active)} saved. Continue from home.`;
 
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
@@ -105,7 +111,22 @@ function formatSetsSummary(sets) {
   return sets.map((set) => `${set.weight == null ? "—" : formatWeight(set.weight)}×${set.reps}`).join(", ");
 }
 
-// shortcut: last-session lookup matches exercise names; use stable IDs if renames should carry history forward.
+// shortcut: history lookup matches exercise names; use stable IDs if renames should carry history forward.
+function findExerciseHistory(exercise) {
+  const name = exercise.name.trim().toLocaleLowerCase();
+  const entries = [];
+  for (const session of progress.history) {
+    const trackedAt = session.finishedAt ?? session.startedAt;
+    const timestamp = Date.parse(trackedAt);
+    for (const previous of session.exercises) {
+      if (previous.name.trim().toLocaleLowerCase() !== name) continue;
+      const sets = previous.sets.filter((set) => set.reps !== null);
+      if (sets.length) entries.push({ timestamp, sets });
+    }
+  }
+  return entries.sort((a, b) => b.timestamp - a.timestamp);
+}
+
 function findLastTracking(exercise) {
   const name = exercise.name.trim().toLocaleLowerCase();
   let last = null;
@@ -135,11 +156,15 @@ function suggestNextSet(exercise) {
   return { weight: null, reps: firstRep ? Number(firstRep) : null };
 }
 
-function renderExerciseMeta(exercise) {
+function renderExerciseMeta(exercise, loggedCount) {
   const last = findLastTracking(exercise);
-  const target = `<span class="meta-item"><span class="meta-label">Target</span><strong>${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</strong></span>`;
   const date = last ? `<span class="meta-date">Last ${formatDate(last.timestamp).slice(0, 10)}</span>` : "";
-  return `${target}<span class="meta-aside">${date}<span class="meta-rest">Rest ${formatDuration(exercise.restSeconds)}</span></span>`;
+  return `<span class="meta-column">
+    <span class="meta-label">Target</span>
+    <span class="meta-label">Sets</span>
+    <strong>${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</strong>
+    <strong>${loggedCount}/${exercise.setCount}</strong>
+  </span>${date ? `<span class="meta-aside">${date}</span>` : ""}`;
 }
 
 function isResolved(exercise) {
@@ -276,44 +301,44 @@ function saveWorkout(form) {
   const name = String(data.get("name") ?? "").trim();
   const key = String(data.get("key") ?? "").trim().toUpperCase();
   if (!name || name.length > 80) {
-    statusMessage = "Workout name must be 1–80 characters.";
+    statusError = "Workout name must be 1–80 characters.";
     renderStatus();
     return;
   }
   if (!key || key.length > 6 || !/^[a-zA-Z0-9_-]{1,6}$/.test(key)) {
-    statusMessage = "Key must be 1–6 letters, numbers, - or _.";
+    statusError = "Key must be 1–6 letters, numbers, - or _.";
     renderStatus();
     return;
   }
   if (progress.customWorkouts.some((workout) => workout.key !== editingWorkoutId && workout.key.toUpperCase() === key)) {
-    statusMessage = `Key ${key} is already used by another workout.`;
+    statusError = `Key ${key} is already used by another workout.`;
     renderStatus();
     return;
   }
   const rows = readExerciseRows();
   if (rows.length === 0) {
-    statusMessage = "Add at least one exercise.";
+    statusError = "Add at least one exercise.";
     renderStatus();
     return;
   }
   for (const row of rows) {
     if (!row.name || row.name.length > 100) {
-      statusMessage = "Each exercise needs a name of 1–100 characters.";
+      statusError = "Each exercise needs a name of 1–100 characters.";
       renderStatus();
       return;
     }
     if (!Number.isInteger(row.sets) || row.sets < 1 || row.sets > 30) {
-      statusMessage = "Exercise sets must be between 1 and 30.";
+      statusError = "Exercise sets must be between 1 and 30.";
       renderStatus();
       return;
     }
     if (!row.repTarget || row.repTarget.length > 40) {
-      statusMessage = "Enter a rep target like 8–12 (max 40 characters).";
+      statusError = "Enter a rep target like 8–12 (max 40 characters).";
       renderStatus();
       return;
     }
     if (!Number.isFinite(row.restSeconds) || row.restSeconds < 0 || row.restSeconds > 3600) {
-      statusMessage = "Rest must be between 0 and 60 minutes.";
+      statusError = "Rest must be between 0 and 60 minutes.";
       renderStatus();
       return;
     }
@@ -335,15 +360,44 @@ function saveWorkout(form) {
   }
   workoutForm.hidden = true;
   editingWorkoutId = null;
-  commit("Workout saved.");
+  commit();
 }
 
 function deleteCustomWorkout(key) {
   const workout = progress.customWorkouts.find((item) => item.key === key);
   if (!workout || !window.confirm(`Delete "${workout.name}"? Past sessions are kept.`)) return;
   progress.customWorkouts = progress.customWorkouts.filter((item) => item.key !== key);
-  commit("Workout deleted.");
+  commit();
 }
+
+function plateButtonContent(weight) {
+  const kg = Number(weight);
+  const plates = kg > 0 ? plateLoading(kg, availablePlates).plates : [];
+  if (!plates.length) return null;
+  const bars = plates.map((plate) => `<span class="plate plate-bar" data-size="${plate}"></span>`).join("");
+  return {
+    html: `<span class="plate-bars" aria-hidden="true">${bars}</span>`,
+    label: `Show plate loading: ${plates.map(formatWeight).join(", ")} kg per side`
+  };
+}
+
+function plateButtonMarkup(weight) {
+  const content = plateButtonContent(weight);
+  return `<button class="plate-button" type="button" data-plates title="Plate loading"${content ? ` aria-label="${content.label}"` : " hidden"}>${content?.html ?? ""}</button>`;
+}
+
+function syncPlateButton(form) {
+  const button = form?.querySelector("[data-plates]");
+  if (!button) return;
+  const content = plateButtonContent(form.elements.namedItem("weight")?.value ?? "");
+  button.hidden = !content;
+  button.innerHTML = content?.html ?? "";
+  if (content) button.setAttribute("aria-label", content.label);
+}
+
+document.addEventListener("input", (event) => {
+  if (event.target.closest(".set-editor input[name='weight']")) syncPlateButton(event.target.closest("form"));
+});
 
 function renderSetLog(exercise) {
   const id = escapeHTML(exercise.id);
@@ -356,7 +410,7 @@ function renderSetLog(exercise) {
         <form class="set-editor" data-save-set data-exercise-id="${id}" data-set-index="${index}">
           <label>Weight (kg)<input name="weight" type="number" inputmode="decimal" min="0" step="any" value="${set.weight ?? ""}"></label>
           <label>Reps<input name="reps" type="number" inputmode="numeric" min="1" max="500" step="1" value="${set.reps ?? ""}" required></label>
-          <button class="plate-button" type="button" data-plates title="Plate loading" aria-label="Show plate loading">Plates</button>
+          ${plateButtonMarkup(set.weight ?? "")}
           <button class="button-primary" type="submit">Save</button>
         </form>
         <div class="set-edit-actions">
@@ -381,7 +435,7 @@ function renderQuickAdd(exercise, isCurrent) {
     <span class="set-number">Set ${exercise.sets.length + 1}</span>
     <label>Weight (kg)<input name="weight" type="number" inputmode="decimal" min="0" step="any" value="${suggestion.weight ?? ""}"></label>
     <label>Reps<input name="reps" type="number" inputmode="numeric" min="1" max="500" step="1" value="${suggestion.reps ?? ""}" required></label>
-    <button class="plate-button" type="button" data-plates title="Plate loading" aria-label="Show plate loading">Plates</button>
+    ${plateButtonMarkup(suggestion.weight ?? "")}
     <button class="button-primary" type="submit">Log</button>
   </form>`;
 }
@@ -427,8 +481,7 @@ function renderExercise(exercise, index, session, visibleCount) {
     </li>`;
   }
 
-  const ownsTimer = session.restExerciseId === exercise.id;
-  const progressBadge = `<span class="exercise-state${resolved ? "" : " is-partial"}" aria-label="${logged.length} of ${exercise.setCount} sets logged">${resolved ? "Done ✓" : `${logged.length}/${exercise.setCount} sets`}</span>`;
+  const progressBadge = resolved ? '<span class="exercise-state">Done ✓</span>' : "";
   return `<li class="exercise-card${isCurrent ? " is-current" : ""}" data-exercise-card="${id}">
     <div class="exercise-heading">
       ${isCurrent ? `<span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
@@ -443,18 +496,15 @@ function renderExercise(exercise, index, session, visibleCount) {
           <button type="button" data-move="up" data-exercise-id="${id}" ${index === 0 ? "disabled" : ""}>Move up</button>
           <button type="button" data-move="down" data-exercise-id="${id}" ${index === visibleCount - 1 ? "disabled" : ""}>Move down</button>
           <button type="button" data-rename-toggle="${id}" aria-expanded="false">Rename</button>
+          <button type="button" data-history="${id}">History</button>
           <button class="button-danger" type="button" data-delete="${id}">Delete exercise</button>
         </div>
       </details>
     </div>
-    <p class="exercise-meta">${renderExerciseMeta(exercise)}</p>
+    <p class="exercise-meta">${renderExerciseMeta(exercise, logged.length)}</p>
     ${renderSetLog(exercise)}
     ${renderQuickAdd(exercise, isCurrent)}
     ${renderGhostSets(exercise)}
-    <div class="exercise-controls">
-      ${ownsTimer ? "" : `<button class="button-secondary" type="button" data-rest="${id}">Rest ${formatDuration(exercise.restSeconds)}</button>`}
-      ${resolved ? "" : `<button class="button-secondary" type="button" data-skip="${id}">Skip</button>`}
-    </div>
     <form class="rename-form" data-rename-exercise data-exercise-id="${id}" hidden>
       <input name="name" type="text" maxlength="100" required value="${name}" aria-label="New name for ${name}">
       <button class="button-secondary" type="submit">Save</button>
@@ -463,14 +513,13 @@ function renderExercise(exercise, index, session, visibleCount) {
 }
 
 function renderRestBar(session) {
-  const exercise = session.exercises.find((item) => item.id === session.restExerciseId);
   const remaining = remainingRestSeconds(session);
   const finished = remaining === 0;
-  return `<div class="rest-bar${finished ? " is-done" : ""}" role="timer">
+  return `<div class="rest-bar${finished ? " is-done" : ""}${restLeaving ? " is-leaving" : ""}" role="timer">
     <div class="rest-fill" data-rest-fill></div>
     <div class="rest-info">
       <strong class="rest-clock" data-rest-clock aria-label="Rest timer">${formatDuration(remaining)}</strong>
-      <span class="rest-total" data-rest-total>${finished ? "Ready" : `/ ${formatDuration(session.restTargetSeconds)}`}${exercise ? `, ${escapeHTML(exercise.name)}` : ""}</span>
+      <span class="rest-total" data-rest-total>${finished ? "Ready" : `/ ${formatDuration(session.restTargetSeconds)}`}</span>
     </div>
     <div class="rest-controls">
       <button class="rest-step" type="button" data-rest-adjust="-15" title="Subtract 15 seconds" aria-label="Subtract 15 seconds" ${finished ? "disabled" : ""}>−15s</button>
@@ -548,14 +597,14 @@ function editHistoryWorkout(id) {
   showingWorkout = true;
   editingSet = null;
   expandedExercises.clear();
-  commit(`${sessionDisplayName(session)} reopened for editing.`);
+  commit();
 }
 
 function deleteHistoryWorkout(id) {
   const session = progress.history.find((item) => item.id === id);
   if (!session || !window.confirm(`Delete finished ${sessionDisplayName(session)} from history?`)) return;
   progress.history = progress.history.filter((item) => item.id !== id);
-  commit(`${sessionDisplayName(session)} deleted from history.`);
+  commit();
 }
 
 // shortcut: trend series matches exercise names; same rename caveat as findLastTracking.
@@ -639,7 +688,7 @@ function renderTrend() {
 }
 
 function renderStatus() {
-  statusElement.textContent = storageReadError || storageWriteError || statusMessage;
+  statusElement.textContent = storageReadError || storageWriteError || statusError || "";
 }
 
 function remainingRestSeconds(session) {
@@ -684,6 +733,33 @@ function markRestFinished(session) {
   if (!session.restSoundPlayed) session.restSoundPlayed = playRestSound();
 }
 
+function cancelRestFade() {
+  if (restFadeTimer !== null) window.clearTimeout(restFadeTimer);
+  restFadeTimer = null;
+  restWasZero = false;
+  restLeaving = false;
+}
+
+// The bar lingers 1s after the timer ends, then fades away on its own.
+function scheduleRestFadeOut() {
+  restWasZero = true;
+  restFadeTimer = window.setTimeout(() => {
+    restFadeTimer = null;
+    const session = progress.active;
+    if (!session?.restExerciseId || remainingRestSeconds(session) !== 0) return;
+    restLeaving = true;
+    render();
+    restFadeTimer = window.setTimeout(() => {
+      restFadeTimer = null;
+      const current = progress.active;
+      if (!current?.restExerciseId) return;
+      clearRestTimer(current);
+      saveProgress();
+      render();
+    }, 500);
+  }, REST_FADE_MS);
+}
+
 function updateRestClock() {
   const session = progress.active;
   if (!session?.restExerciseId) {
@@ -706,8 +782,7 @@ function updateRestClock() {
   if (clock) clock.textContent = formatDuration(remaining);
   const total = activeContainer.querySelector("[data-rest-total]");
   if (total) {
-    const exercise = session.exercises.find((item) => item.id === session.restExerciseId);
-    total.textContent = `${remaining === 0 ? "Ready" : `/ ${formatDuration(session.restTargetSeconds)}`}${exercise ? `, ${exercise.name}` : ""}`;
+    total.textContent = `${remaining === 0 ? "Ready" : `/ ${formatDuration(session.restTargetSeconds)}`}`;
   }
   const subButton = activeContainer.querySelector("[data-rest-adjust='-15']");
   if (subButton) subButton.disabled = remaining === 0;
@@ -718,10 +793,13 @@ function updateRestClock() {
   if (remaining === 0 && !session.restSoundPlayed) {
     markRestFinished(session);
     saveProgress();
-    statusMessage = "Rest timer finished.";
-    renderStatus();
     if (timerInterval !== null) window.clearInterval(timerInterval);
     timerInterval = null;
+  }
+  if (remaining === 0) {
+    if (!restWasZero) scheduleRestFadeOut();
+  } else {
+    restWasZero = false;
   }
 }
 
@@ -755,13 +833,13 @@ function saveProgress() {
   }
 }
 
-function commit(message) {
+function commit() {
   if (storageReadError) {
     renderStatus();
     return;
   }
   saveProgress();
-  statusMessage = message;
+  statusError = null;
   render();
 }
 
@@ -773,10 +851,11 @@ function startWorkout(key) {
   showingWorkout = true;
   editingSet = null;
   expandedExercises.clear();
-  commit(`${workoutDisplayName(workout)} started.`);
+  commit();
 }
 
 function clearRestTimer(session) {
+  cancelRestFade();
   session.restStartedAt = null;
   session.restExerciseId = null;
   session.restTargetSeconds = 0;
@@ -785,6 +864,7 @@ function clearRestTimer(session) {
 }
 
 function beginRest(session, exercise) {
+  cancelRestFade();
   primeRestAudio();
   session.restStartedAt = new Date().toISOString();
   session.restExerciseId = exercise.id;
@@ -793,33 +873,19 @@ function beginRest(session, exercise) {
   session.restSoundPlayed = false;
 }
 
-function startRest(id) {
-  const session = progress.active;
-  const exercise = session?.exercises.find((item) => item.id === id);
-  if (!session || !exercise || exercise.skipped) return;
-  beginRest(session, exercise);
-  commit(`Rest timer started for ${exercise.name}.`);
-}
-
 function stopRest() {
   const session = progress.active;
   if (!session?.restExerciseId) return;
   clearRestTimer(session);
-  commit("Rest timer stopped.");
+  commit();
 }
 
 function adjustRest(deltaSeconds) {
   const session = progress.active;
   if (!session?.restExerciseId) return;
-  const next = Math.max(0, Math.min(3600, remainingRestSeconds(session) + deltaSeconds));
-  if (session.restStartedAt) {
-    session.restStartedAt = new Date().toISOString();
-    session.restTargetSeconds = next;
-    session.restRemainingSeconds = null;
-  } else {
-    session.restRemainingSeconds = next;
-    session.restTargetSeconds = Math.max(session.restTargetSeconds, next);
-  }
+  const running = Boolean(session.restStartedAt);
+  const remaining = remainingRestSeconds(session);
+  const next = Math.max(0, Math.min(3600, remaining + deltaSeconds));
   if (next === 0) {
     session.restStartedAt = null;
     session.restRemainingSeconds = 0;
@@ -827,13 +893,17 @@ function adjustRest(deltaSeconds) {
     markRestFinished(session);
   } else {
     session.restSoundPlayed = false;
-    if (!session.restStartedAt && session.restRemainingSeconds > 0 && deltaSeconds > 0) {
-      session.restTargetSeconds = next;
+    cancelRestFade();
+    // The 100% mark stays where it is; only the remaining time moves. Past 100% the mark moves with it.
+    if (next > session.restTargetSeconds) session.restTargetSeconds = next;
+    if (running || (!session.restStartedAt && session.restRemainingSeconds > 0 && deltaSeconds > 0)) {
       session.restRemainingSeconds = null;
-      session.restStartedAt = new Date().toISOString();
+      session.restStartedAt = new Date(Date.now() - (session.restTargetSeconds - next) * 1000).toISOString();
+    } else {
+      session.restRemainingSeconds = next;
     }
   }
-  commit(next === 0 ? "Rest timer finished." : `Rest timer set to ${formatDuration(next)}.`);
+  commit();
 }
 
 function pauseOrContinueRest() {
@@ -846,14 +916,15 @@ function pauseOrContinueRest() {
       primeRestAudio();
       markRestFinished(session);
     }
-    commit("Rest timer paused.");
+    commit();
   } else if (session.restRemainingSeconds !== null) {
-    session.restTargetSeconds = session.restRemainingSeconds;
+    // Resume where the bar stood instead of restarting it at full.
+    const elapsed = Math.max(0, session.restTargetSeconds - session.restRemainingSeconds);
     session.restRemainingSeconds = null;
-    session.restStartedAt = new Date().toISOString();
+    session.restStartedAt = new Date(Date.now() - elapsed * 1000).toISOString();
     session.restSoundPlayed = false;
     primeRestAudio();
-    commit("Rest timer continued.");
+    commit();
   }
 }
 
@@ -862,7 +933,7 @@ function readSetValues(form) {
   const rawWeight = String(form.elements.namedItem("weight").value).trim();
   const weight = rawWeight === "" ? null : Number(rawWeight);
   if (!Number.isInteger(reps) || reps < 1 || reps > 500 || (weight !== null && (!Number.isFinite(weight) || weight < 0))) {
-    statusMessage = "Enter 1–500 reps and a nonnegative weight, or leave weight blank.";
+    statusError = "Enter 1–500 reps and a nonnegative weight, or leave weight blank.";
     renderStatus();
     return null;
   }
@@ -880,24 +951,7 @@ function logQuickSet(form) {
   session.currentExerciseId = session.exercises.find((item) => !isResolved(item))?.id ?? null;
   editingSet = null;
   beginRest(session, exercise);
-  commit(`Set logged for ${exercise.name}. Rest timer started.`);
-}
-
-function skipExercise(id) {
-  const session = progress.active;
-  const exercise = session?.exercises.find((item) => item.id === id);
-  if (!session || !exercise || exercise.skipped) return;
-  const index = session.exercises.indexOf(exercise);
-  const next = nextPendingExercise(session, index);
-  expandedExercises.delete(id);
-  if (editingSet?.exerciseId === id) editingSet = null;
-  if (!next || next.id === id) {
-    statusMessage = `No other pending exercises after ${exercise.name}.`;
-    renderStatus();
-    return;
-  }
-  session.currentExerciseId = next.id;
-  commit(`Moved to ${next.name}.`);
+  commit();
 }
 
 function deleteExercise(id) {
@@ -913,8 +967,23 @@ function deleteExercise(id) {
   if (session.restExerciseId === id) clearRestTimer(session);
   if (wasCurrent) session.currentExerciseId = nextPendingExercise(session, index)?.id ?? null;
   if (editingSet?.exerciseId === id) editingSet = null;
-  commit(`${exercise.name} deleted from this workout.`);
+  commit();
 }
+function openExerciseHistory(id) {
+  const session = progress.active;
+  const exercise = session?.exercises.find((item) => item.id === id);
+  if (!exercise) return;
+  const entries = findExerciseHistory(exercise);
+  historyTitle.textContent = `${exercise.name} — history`;
+  historyRows.innerHTML = entries.length
+    ? entries.map((entry) => `<div class="history-row">
+      <span class="history-date">${formatDate(entry.timestamp).slice(0, 10)}</span>
+      <span class="history-sets">${entry.sets.map((set) => `${set.weight == null ? "bodyweight" : `${formatWeight(set.weight)} kg`} × ${set.reps}`).join(", ")}</span>
+    </div>`).join("")
+    : "<p class=\"empty-state\">No sets logged for this exercise yet.</p>";
+  historyDialog.showModal();
+}
+
 function deleteSet(exerciseId, setIndex) {
   const session = progress.active;
   const exercise = session?.exercises.find((item) => item.id === exerciseId);
@@ -928,7 +997,7 @@ function deleteSet(exerciseId, setIndex) {
     else if (editingSet.index > setIndex) editingSet.index -= 1;
   }
   session.currentExerciseId = session.exercises.find((item) => !isResolved(item))?.id ?? null;
-  commit(`Set deleted from ${exercise.name}.`);
+  commit();
 }
 
 function moveExercise(id, direction) {
@@ -941,7 +1010,7 @@ function moveExercise(id, direction) {
   const first = session.exercises.indexOf(visible[index]);
   const second = session.exercises.indexOf(visible[target]);
   [session.exercises[first], session.exercises[second]] = [session.exercises[second], session.exercises[first]];
-  commit("Exercise order updated.");
+  commit();
 }
 
 function renameExercise(form) {
@@ -950,12 +1019,12 @@ function renameExercise(form) {
   const exercise = session.exercises.find((item) => item.id === form.dataset.exerciseId);
   const name = String(new FormData(form).get("name") ?? "").trim();
   if (!exercise || !name || name.length > 100) {
-    statusMessage = "Enter an exercise name with 1–100 characters.";
+    statusError = "Enter an exercise name with 1–100 characters.";
     renderStatus();
     return;
   }
   exercise.name = name;
-  commit(`Renamed to ${name}.`);
+  commit();
 }
 
 function openSetEditor(row) {
@@ -980,7 +1049,7 @@ function saveSet(form) {
   session.currentExerciseId = session.exercises.find((item) => !isResolved(item))?.id ?? null;
   editingSet = null;
   if (wasDraft) beginRest(session, exercise);
-  commit(wasDraft ? "Set saved. Rest timer started." : "Set updated.");
+  commit();
 }
 
 function finalizeWorkout(session) {
@@ -1006,21 +1075,21 @@ function finishWorkout(confirmWhenComplete = false) {
   showingWorkout = false;
   editingSet = null;
   expandedExercises.clear();
-  commit(`${sessionDisplayName(session)} finished.`);
+  commit();
 }
 
 function backToHome() {
   if (!progress.active) return;
   showingWorkout = false;
   editingSet = null;
-  commit(`${sessionDisplayName(progress.active)} saved. Continue from home.`);
+  commit();
 }
 
 function continueWorkout() {
   if (!progress.active) return;
   showingWorkout = true;
   if (progress.active.restExerciseId) primeRestAudio();
-  commit(`${sessionDisplayName(progress.active)} continued.`);
+  commit();
 }
 
 workoutOptions.addEventListener("click", (event) => {
@@ -1075,8 +1144,6 @@ activeContainer.addEventListener("click", (event) => {
   if (!button) return;
   if (button.matches("[data-back]")) backToHome();
   else if (button.matches("[data-finish]")) finishWorkout();
-  else if (button.matches("[data-rest]")) startRest(button.dataset.rest);
-  else if (button.matches("[data-skip]")) skipExercise(button.dataset.skip);
   else if (button.matches("[data-rest-adjust]")) adjustRest(Number(button.dataset.restAdjust));
   else if (button.matches("[data-rest-pause]")) pauseOrContinueRest();
   else if (button.matches("[data-rest-stop]")) stopRest();
@@ -1085,6 +1152,7 @@ activeContainer.addEventListener("click", (event) => {
     editingSet = null;
     render();
   } else if (button.matches("[data-delete]")) deleteExercise(button.dataset.delete);
+  else if (button.matches("[data-history]")) openExerciseHistory(button.dataset.history);
   else if (button.matches("[data-rename-toggle]")) {
     const form = button.closest(".exercise-card").querySelector("[data-rename-exercise]");
     form.hidden = !form.hidden;
@@ -1215,6 +1283,7 @@ plateOptions.addEventListener("change", () => {
   } catch {
     // shortcut: an unsaved selection only lasts this session.
   }
+  document.querySelectorAll(".set-editor").forEach(syncPlateButton);
 });
 
 document.addEventListener("click", (event) => {
@@ -1250,8 +1319,6 @@ exportButton.addEventListener("click", () => {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  statusMessage = "JSON backup exported.";
-  renderStatus();
 });
 
 importButton.addEventListener("click", () => importFile.click());
@@ -1266,7 +1333,7 @@ importFile.addEventListener("change", async () => {
       + (merged.customWorkouts.length - progress.customWorkouts.length)
       + (merged.active && !progress.active ? 1 : 0);
     if (additions === 0) {
-      statusMessage = "Import skipped — this file adds nothing new.";
+      statusError = "Import skipped — this file adds nothing new.";
       renderStatus();
       return;
     }
@@ -1276,11 +1343,10 @@ importFile.addEventListener("change", async () => {
     showingWorkout = false;
     editingSet = null;
     expandedExercises.clear();
-    statusMessage = `Imported ${additions} new workout record${additions === 1 ? "" : "s"} from the file.`;
     saveProgress();
     render();
   } catch (error) {
-    statusMessage = `Import failed: ${error.message}`;
+    statusError = `Import failed: ${error.message}`;
     renderStatus();
   } finally {
     importFile.value = "";
@@ -1291,7 +1357,7 @@ render();
 
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("./sw.js").catch(() => {
-    statusMessage = "Offline caching is unavailable. Serve this app from HTTPS or localhost.";
+    statusError = "Offline caching is unavailable. Serve this app from HTTPS or localhost.";
     renderStatus();
   });
 }
