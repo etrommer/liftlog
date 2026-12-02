@@ -554,34 +554,49 @@ function renderActiveWorkout(session) {
 }
 
 function renderHistory() {
-  historyCount.textContent = String(progress.history.length);
-  if (progress.history.length === 0) {
+  const active = progress.active;
+  historyCount.textContent = String(progress.history.length + (active ? 1 : 0));
+  if (progress.history.length === 0 && !active) {
     historyList.innerHTML = "<p class=\"empty-state\">Finished workouts will appear here.</p>";
     return;
   }
 
   const canEdit = !progress.active;
-  historyList.innerHTML = progress.history.map((session, index) => {
-    const exerciseRows = session.exercises.map((exercise) => {
-      const sets = exercise.sets.length
-        ? `<ul class=\"history-sets\">${exercise.sets.map((set, setIndex) => `<li>Set ${setIndex + 1}: ${set.weight == null ? "— kg" : `${formatWeight(set.weight)} kg`} × ${set.reps === null ? "—" : set.reps} reps</li>`).join("")}</ul>`
-        : "<p class=\"muted\">No sets logged.</p>";
-      return `<li><strong>${escapeHTML(exercise.name)}</strong>${sets}</li>`;
-    }).join("");
+  const exerciseRows = (session) => session.exercises.map((exercise) => {
+    const sets = exercise.sets.length
+      ? `<ul class=\"history-sets\">${exercise.sets.map((set, setIndex) => `<li>Set ${setIndex + 1}: ${set.weight == null ? "— kg" : `${formatWeight(set.weight)} kg`} × ${set.reps === null ? "—" : set.reps} reps</li>`).join("")}</ul>`
+      : "<p class=\"muted\">No sets logged.</p>";
+    return `<li><strong>${escapeHTML(exercise.name)}</strong>${sets}</li>`;
+  }).join("");
+  const totalSets = (session) => session.exercises.reduce((count, exercise) => count + exercise.sets.filter((set) => set.reps !== null).length, 0);
+  const activeSets = active ? totalSets(active) : 0;
+  const activeEntry = active ? `<div class="history-entry is-active">
+    <div class="history-entry-header">
+      <span class="history-index">Now</span>
+      <details class="history-record">
+        <summary>
+          <span>${escapeHTML(sessionDisplayName(active))}</span>
+          <span class="history-meta"><span class="history-stats">${activeSets} set${activeSets === 1 ? "" : "s"}</span><span class="history-active">In progress</span></span>
+        </summary>
+        <ol class="history-exercises">${exerciseRows(active)}</ol>
+      </details>
+    </div>
+  </div>` : "";
+  historyList.innerHTML = activeEntry + progress.history.map((session, index) => {
     const sessionId = escapeHTML(session.id);
-    const totalSets = session.exercises.reduce((count, exercise) => count + exercise.sets.filter((set) => set.reps !== null).length, 0);
     const duration = formatDurationLong((Date.parse(session.finishedAt) - Date.parse(session.startedAt)) / 1000);
+    const sets = totalSets(session);
     return `<div class=\"history-entry\">
-      <div class=\"history-entry-header\">
+      <div class="history-entry-header">
         <span class="history-index">${index + 1}</span>
         <details class=\"history-record\">
           <summary>
             <span>${escapeHTML(sessionDisplayName(session))}</span>
-            <span class="history-meta"><span class="history-stats">${totalSets} sets, ${duration}</span><span class="muted">${formatDate(session.finishedAt)}</span></span>
+            <span class="history-meta"><span class="history-stats">${sets} set${sets === 1 ? "" : "s"}, ${duration}</span><span class="muted">${formatDate(session.finishedAt)}</span></span>
           </summary>
-          <ol class=\"history-exercises\">${exerciseRows}</ol>
+          <ol class=\"history-exercises\">${exerciseRows(session)}</ol>
         </details>
-        <div class=\"history-actions\">
+        <div class="history-actions">
           <button class=\"icon-button\" type=\"button\" data-edit-history=\"${sessionId}\" title=\"Edit workout\" aria-label=\"Edit workout ${session.workoutKey}\" ${canEdit ? "" : "disabled"}>${PENCIL_ICON}</button>
           <button class=\"icon-button button-danger\" type=\"button\" data-delete-history=\"${sessionId}\" title=\"Delete workout\" aria-label=\"Delete workout ${session.workoutKey}\">${X_ICON}</button>
         </div>
