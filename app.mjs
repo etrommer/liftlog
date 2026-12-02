@@ -552,7 +552,10 @@ function renderHistory() {
   const canEdit = !progress.active;
   const exerciseRows = (session) => session.exercises.map((exercise) => {
     const sets = exercise.sets.length
-      ? `<ul class=\"history-sets\">${exercise.sets.map((set, setIndex) => `<li>Set ${setIndex + 1}: ${set.weight == null ? "— kg" : `${formatWeight(set.weight)} kg`} × ${set.reps === null ? "—" : set.reps} reps</li>`).join("")}</ul>`
+      ? `<table class="history-sets">
+        <thead><tr><th scope="col">Set</th><th scope="col">Weight</th><th scope="col">Reps</th></tr></thead>
+        <tbody>${exercise.sets.map((set, setIndex) => `<tr><td>${setIndex + 1}</td><td>${set.weight == null ? "—" : `${formatWeight(set.weight)} kg`}</td><td>${set.reps === null ? "—" : set.reps}</td></tr>`).join("")}</tbody>
+      </table>`
       : "<p class=\"muted\">No sets logged.</p>";
     return `<li><strong>${escapeHTML(exercise.name)}</strong>${sets}</li>`;
   }).join("");
