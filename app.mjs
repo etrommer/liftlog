@@ -143,16 +143,16 @@ function findLastTracking(exercise) {
 }
 
 function suggestNextSet(exercise) {
-  const own = [...exercise.sets].reverse().find((set) => set.reps !== null);
-  if (own) return { weight: own.weight, reps: own.reps };
   const last = findLastTracking(exercise);
   if (last) {
-    // shortcut: extra sets fall back to the last logged set from the previous session.
-    const set = last.sets[Math.min(exercise.sets.length, last.sets.length - 1)];
-    if (set && set.reps !== null) return { weight: set.weight, reps: set.reps };
-    const fallback = [...last.sets].reverse().find((item) => item.reps !== null);
-    if (fallback) return { weight: fallback.weight, reps: fallback.reps };
+    // Same set number last workout first; the most recent logged set only as a fallback.
+    const sameSet = last.sets[exercise.sets.length];
+    if (sameSet) return { weight: sameSet.weight, reps: sameSet.reps };
   }
+  const own = [...exercise.sets].reverse().find((set) => set.reps !== null);
+  if (own) return { weight: own.weight, reps: own.reps };
+  const fallback = last ? [...last.sets].reverse().find((set) => set.reps !== null) : null;
+  if (fallback) return { weight: fallback.weight, reps: fallback.reps };
   const [firstRep] = exercise.repTarget.match(/\d+/g) ?? [];
   return { weight: null, reps: firstRep ? Number(firstRep) : null };
 }
