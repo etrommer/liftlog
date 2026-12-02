@@ -3,6 +3,7 @@ import {
   BAR_WEIGHT_KG,
   createSession,
   emptyProgress,
+  increaseDue,
   mergeProgress,
   plateLoading,
   PLATE_SIZES_KG,
@@ -36,7 +37,7 @@ const exerciseEditor = document.querySelector("#exercise-editor");
 const plateDialog = document.querySelector("#plate-dialog");
 const plateTotal = document.querySelector("#plate-total");
 const plateSide = document.querySelector("#plate-side");
-const platesPanel = document.querySelector("#plates-panel");
+const settingsPanel = document.querySelector("#settings-panel");
 const historyDialog = document.querySelector("#history-dialog");
 const historyTitle = document.querySelector("#history-title");
 const historyRows = document.querySelector("#history-rows");
@@ -373,7 +374,7 @@ function deleteCustomWorkout(key) {
 function plateButtonContent(weight) {
   const kg = Number(weight);
   const plates = kg > 0 ? plateLoading(kg, availablePlates).plates : [];
-  if (!plates.length) return null;
+  if (!plates.length) return { html: `<span class="plate-bars is-empty" aria-hidden="true"></span>`, label: "Show plate loading" };
   const bars = plates.map((plate) => `<span class="plate plate-bar" data-size="${plate}"></span>`).join("");
   return {
     html: `<span class="plate-bars" aria-hidden="true">${bars}</span>`,
@@ -383,16 +384,15 @@ function plateButtonContent(weight) {
 
 function plateButtonMarkup(weight) {
   const content = plateButtonContent(weight);
-  return `<button class="plate-button" type="button" data-plates title="Plate loading"${content ? ` aria-label="${content.label}"` : " hidden"}>${content?.html ?? ""}</button>`;
+  return `<button class="plate-button" type="button" data-plates title="Plate loading" aria-label="${content.label}">${content.html}</button>`;
 }
 
 function syncPlateButton(form) {
   const button = form?.querySelector("[data-plates]");
   if (!button) return;
   const content = plateButtonContent(form.elements.namedItem("weight")?.value ?? "");
-  button.hidden = !content;
-  button.innerHTML = content?.html ?? "";
-  if (content) button.setAttribute("aria-label", content.label);
+  button.innerHTML = content.html;
+  button.setAttribute("aria-label", content.label);
 }
 
 document.addEventListener("input", (event) => {
@@ -461,6 +461,12 @@ function renderExercise(exercise, index, session, visibleCount) {
   const isCurrent = session.currentExerciseId === exercise.id;
   const resolved = isResolved(exercise);
   const logged = exercise.sets.filter((set) => set.reps !== null);
+  const last = findLastTracking(exercise);
+  const due = Boolean(last) && increaseDue(increaseIndicatorMode, last.sets, exercise.setCount, exercise.repTarget);
+  const dueTitle = increaseIndicatorMode === "max"
+    ? "Increase weight: every prescribed set last workout hit the top of the rep range."
+    : "Increase weight: every prescribed set last workout was in the rep range.";
+  const dueMark = due ? `<span class="increase-dot" role="img" aria-label="${dueTitle}" title="${dueTitle}"></span>` : "";
 
   if (!isCurrent && !expandedExercises.has(id)) {
     const summary = logged.length > 0
@@ -472,9 +478,10 @@ function renderExercise(exercise, index, session, visibleCount) {
         ? `<span class="exercise-state is-partial" aria-hidden="true">${logged.length}/${exercise.setCount}</span>`
         : "";
     return `<li class="exercise-card is-collapsed" data-exercise-card="${id}">
-      <button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="false" aria-label="Expand ${name}">
+      <button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="false" aria-label="Expand ${name}${due ? `. ${dueTitle}` : ""}">
         <span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
         <strong>${name}</strong>
+        ${dueMark}
         <span class="exercise-summary">${summary}</span>
         ${state}
       </button>
@@ -485,10 +492,11 @@ function renderExercise(exercise, index, session, visibleCount) {
   return `<li class="exercise-card${isCurrent ? " is-current" : ""}" data-exercise-card="${id}">
     <div class="exercise-heading">
       ${isCurrent ? `<span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
-      <h3>${name}</h3>` : `<button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="true" aria-label="Collapse ${name}">
+      <h3>${name}</h3>` : `<button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="true" aria-label="Collapse ${name}${due ? `. ${dueTitle}` : ""}">
         <span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
         <h3>${name}</h3>
       </button>`}
+      ${dueMark}
       ${progressBadge}
       <details class="exercise-menu">
         <summary aria-label="Actions for ${name}" aria-haspopup="true">⋯</summary>
@@ -807,7 +815,7 @@ function render() {
   const showingActive = Boolean(showingWorkout && progress.active);
   picker.hidden = showingActive;
   for (const panel of progressPanels) panel.hidden = showingActive;
-  platesPanel.hidden = showingActive;
+  settingsPanel.hidden = showingActive;
   activeContainer.hidden = !showingActive;
   renderActiveBanner();
   renderWorkoutOptions();
@@ -1284,6 +1292,35 @@ plateOptions.addEventListener("change", () => {
     // shortcut: an unsaved selection only lasts this session.
   }
   document.querySelectorAll(".set-editor").forEach(syncPlateButton);
+});
+
+const INCREASE_INDICATOR_KEY = "liftlog-increase-indicator";
+const INCREASE_INDICATOR_MODES = ["none", "range", "max"];
+const increaseOptions = document.querySelector("#increase-indicator-options");
+
+function loadIncreaseIndicator() {
+  try {
+    const saved = localStorage.getItem(INCREASE_INDICATOR_KEY);
+    if (INCREASE_INDICATOR_MODES.includes(saved)) return saved;
+  } catch {
+    // shortcut: an unreadable choice falls back to showing no dots.
+  }
+  return "none";
+}
+
+let increaseIndicatorMode = loadIncreaseIndicator();
+
+for (const radio of increaseOptions.querySelectorAll("input")) radio.checked = radio.value === increaseIndicatorMode;
+
+increaseOptions.addEventListener("change", (event) => {
+  if (!event.target.matches("input[name='increase-indicator']")) return;
+  increaseIndicatorMode = event.target.value;
+  try {
+    localStorage.setItem(INCREASE_INDICATOR_KEY, increaseIndicatorMode);
+  } catch {
+    // shortcut: an unsaved choice only lasts this session.
+  }
+  render();
 });
 
 document.addEventListener("click", (event) => {

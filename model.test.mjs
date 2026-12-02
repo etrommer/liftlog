@@ -4,6 +4,7 @@ import {
   createSession,
   createWorkoutKey,
   emptyProgress,
+  increaseDue,
   mergeProgress,
   parseProgressJSON,
   plateLoading,
@@ -255,4 +256,23 @@ test("plate loading splits the loadable weight across both sides", () => {
 test("plate loading only uses the available plates", () => {
   assert.deepEqual(plateLoading(100, [25, 10]), { perSide: 40, plates: [25, 10], leftover: 5 });
   assert.deepEqual(plateLoading(60, []), { perSide: 20, plates: [], leftover: 20 });
+});
+
+test("increase due in range mode needs every prescribed set at the floor", () => {
+  assert.equal(increaseDue("range", [{ reps: 8 }, { reps: 10 }, { reps: 15 }], 3, "8–10"), true);
+  assert.equal(increaseDue("range", [{ reps: 8 }, { reps: 7 }, { reps: 10 }], 3, "8–10"), false);
+  assert.equal(increaseDue("range", [{ reps: 9 }, { reps: 9 }], 3, "8–10"), false);
+  assert.equal(increaseDue("range", [{ reps: 12 }], 1, "8"), true);
+});
+
+test("increase due in max mode needs every prescribed set at the ceiling", () => {
+  assert.equal(increaseDue("max", [{ reps: 10 }, { reps: 12 }, { reps: 10 }], 3, "8–10"), true);
+  assert.equal(increaseDue("max", [{ reps: 10 }, { reps: 9 }], 2, "8–10"), false);
+  assert.equal(increaseDue("max", [{ reps: 8 }], 1, "8"), true);
+});
+
+test("increase due ignores extra sets, missing sets and mode none", () => {
+  assert.equal(increaseDue("range", [{ reps: 8 }, { reps: 8 }, { reps: 8 }, { reps: 1 }], 3, "8–10"), true);
+  assert.equal(increaseDue("none", [{ reps: 10 }], 1, "8–10"), false);
+  assert.equal(increaseDue("range", [{ reps: 10 }], 1, ""), false);
 });

@@ -20,6 +20,16 @@ export function plateLoading(weight, plateSizes = PLATE_SIZES_KG) {
   return { perSide, plates, leftover: remaining };
 }
 
+// "range": every prescribed set reached the range floor; "max": every one reached the ceiling.
+export function increaseDue(mode, sets, setCount, repTarget) {
+  if (mode !== "range" && mode !== "max") return false;
+  const bounds = (repTarget.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  if (!bounds.length) return false;
+  const target = mode === "max" ? bounds[1] ?? bounds[0] : bounds[0];
+  const prescribed = sets.filter((set) => Number.isInteger(set.reps)).slice(0, setCount);
+  return prescribed.length >= setCount && prescribed.every((set) => set.reps >= target);
+}
+
 export const DEFAULT_WORKOUTS = [
   {
     key: "A",

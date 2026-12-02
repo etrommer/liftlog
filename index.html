@@ -88,13 +88,30 @@
       <p class="sample-line"><a class="sample-link" href="./sample-progress.json" download>Download a sample</a></p>
     </section>
 
-    <section class="panel" id="plates-panel" aria-labelledby="plates-heading">
+    <section class="panel" id="settings-panel" aria-labelledby="settings-heading">
       <div class="section-heading">
         <div>
-          <h2 id="plates-heading">Plates</h2>
+          <h2 id="settings-heading">Settings</h2>
         </div>
       </div>
-      <div class="plate-options" id="plate-options"></div>
+      <div class="setting">
+        <div class="setting-heading">
+          <h3 class="setting-label">Plates</h3>
+          <span class="setting-hint" role="img" tabindex="0" aria-label="Available weights, used for calculating plate loading" title="Available weights, used for calculating plate loading">?</span>
+        </div>
+        <div class="plate-options" id="plate-options"></div>
+      </div>
+      <div class="setting">
+        <div class="setting-heading">
+          <h3 class="setting-label" id="increase-indicator-heading">Increase indicator</h3>
+          <span class="setting-hint" role="img" tabindex="0" aria-label="Marks exercises when your last workout suggests adding weight. Range: every prescribed set reached the rep range. Max: every prescribed set reached the top of the range." title="Marks exercises when your last workout suggests adding weight. Range: every prescribed set reached the rep range. Max: every prescribed set reached the top of the range.">?</span>
+        </div>
+        <div class="radio-options" id="increase-indicator-options" role="radiogroup" aria-labelledby="increase-indicator-heading">
+          <label class="radio-option"><input type="radio" name="increase-indicator" value="none"> None</label>
+          <label class="radio-option"><input type="radio" name="increase-indicator" value="range"> Range</label>
+          <label class="radio-option"><input type="radio" name="increase-indicator" value="max"> Max</label>
+        </div>
+      </div>
     </section>
 
     <p class="status-message" id="app-status" role="status" aria-live="polite"></p>
