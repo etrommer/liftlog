@@ -157,17 +157,6 @@ function suggestNextSet(exercise) {
   return { weight: null, reps: firstRep ? Number(firstRep) : null };
 }
 
-function renderExerciseMeta(exercise, loggedCount) {
-  const last = findLastTracking(exercise);
-  const date = last ? `<span class="meta-date">Last ${formatDate(last.timestamp).slice(0, 10)}</span>` : "";
-  return `<span class="meta-column">
-    <span class="meta-label">Target</span>
-    <span class="meta-label">Sets</span>
-    <strong>${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</strong>
-    <strong>${loggedCount}/${exercise.setCount}</strong>
-  </span>${date ? `<span class="meta-aside">${date}</span>` : ""}`;
-}
-
 function isResolved(exercise) {
   return exercise.skipped || (exercise.sets.length >= exercise.setCount && exercise.sets.every((set) => Number.isInteger(set.reps)));
 }
@@ -492,9 +481,9 @@ function renderExercise(exercise, index, session, visibleCount) {
   return `<li class="exercise-card${isCurrent ? " is-current" : ""}" data-exercise-card="${id}">
     <div class="exercise-heading">
       ${isCurrent ? `<span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
-      <h3>${name}</h3>` : `<button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="true" aria-label="Collapse ${name}${due ? `. ${dueTitle}` : ""}">
+      <h3>${name}</h3><span class="exercise-target">${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</span>` : `<button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="true" aria-label="Collapse ${name}${due ? `. ${dueTitle}` : ""}">
         <span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
-        <h3>${name}</h3>
+        <h3>${name}</h3><span class="exercise-target">${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</span>
       </button>`}
       ${dueMark}
       ${progressBadge}
@@ -509,7 +498,6 @@ function renderExercise(exercise, index, session, visibleCount) {
         </div>
       </details>
     </div>
-    <p class="exercise-meta">${renderExerciseMeta(exercise, logged.length)}</p>
     ${renderSetLog(exercise)}
     ${renderQuickAdd(exercise, isCurrent)}
     ${renderGhostSets(exercise)}

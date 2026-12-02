@@ -494,6 +494,15 @@ summary {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-bottom: 12px;
+}
+
+.exercise-target {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .exercise-index {
@@ -557,48 +566,6 @@ summary {
   justify-content: flex-start;
   padding: 8px 10px;
   text-align: left;
-}
-
-.exercise-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 6px 24px;
-  margin: 12px 0 14px;
-  font-variant-numeric: tabular-nums;
-}
-
-.exercise-meta .meta-label {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
-.exercise-meta strong {
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-.exercise-meta .meta-aside {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  align-self: end;
-  margin-left: auto;
-}
-
-.exercise-meta .meta-date {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
-.exercise-meta .meta-column {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 2px 28px;
 }
 
 .set-log {
