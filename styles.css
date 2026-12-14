@@ -182,8 +182,7 @@ p {
   background: var(--surface);
 }
 
-.section-heading,
-.progress-heading {
+.section-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -269,11 +268,6 @@ p {
   color: var(--danger);
 }
 
-.progress-heading {
-  align-items: center;
-  margin-bottom: 16px;
-}
-
 .tool-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -329,9 +323,20 @@ summary {
   font-variant-numeric: tabular-nums;
 }
 
+.count-badge.is-new {
+  animation: count-flash 1.2s ease-out;
+}
+
+@keyframes count-flash {
+  from {
+    border-color: var(--ok);
+    background: var(--ok);
+    color: var(--surface-raised);
+  }
+}
+
 .history-list {
   display: grid;
-  gap: 8px;
 }
 
 .sample-line {
@@ -340,9 +345,10 @@ summary {
 
 .history-entry {
   padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  background: var(--surface-raised);
+}
+
+.history-entry + .history-entry {
+  border-top: 1px solid var(--border);
 }
 
 .history-entry-header {
@@ -365,14 +371,32 @@ summary {
 }
 
 .history-record summary {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 4px 10px;
-  padding-block: 7px;
+  padding: 7px 16px 7px 0;
   letter-spacing: 0;
   font-size: var(--text-md);
+}
+
+.history-record summary::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: translateY(-50%) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.history-record[open] summary::after {
+  transform: translateY(-50%) rotate(-135deg);
 }
 
 .history-meta {
@@ -392,7 +416,7 @@ summary {
 }
 
 .history-entry.is-active {
-  border-color: var(--accent);
+  background: rgba(200, 16, 46, 0.04);
 }
 
 .history-active {
@@ -649,8 +673,8 @@ summary {
 }
 
 .set-row.is-ghost .set-values {
-  font-weight: 600;
-  color: var(--ink);
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .ghost-list {
@@ -720,12 +744,13 @@ summary {
 }
 
 .quick-add.is-current {
-  border-color: var(--accent);
+  border-color: transparent;
   background: rgba(200, 16, 46, 0.03);
 }
 
 .quick-add label {
   gap: 3px;
+  white-space: nowrap;
 }
 
 .quick-add input {
@@ -737,6 +762,14 @@ summary {
   font-variant-numeric: tabular-nums;
 }
 
+.quick-add input::placeholder,
+.set-edit-row input::placeholder {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  opacity: 0.75;
+}
+
 .quick-add .button-primary {
   min-height: 38px;
 }
@@ -745,9 +778,11 @@ summary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   min-height: 38px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 .plate-options {
@@ -761,36 +796,20 @@ summary {
 }
 
 .setting-label {
-  margin-bottom: 8px;
+  margin-bottom: 3px;
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: 500;
 }
 
-.setting-heading {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.setting-heading .setting-label {
-  margin-bottom: 0;
-}
-
-.setting-hint {
-  display: inline-grid;
-  width: 16px;
-  height: 16px;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 50%;
+.setting-help {
+  margin-bottom: 10px;
   color: var(--muted);
   font-size: var(--text-xs);
-  line-height: 1;
-  /* Archivo's ? ink sits ~0.75px above the em-box centre. */
-  padding-top: 1.5px;
-  cursor: help;
+}
+
+.setting .tool-buttons {
+  justify-content: flex-start;
 }
 
 .radio-options {
@@ -814,6 +833,10 @@ summary {
   width: auto;
   min-height: 0;
   accent-color: var(--accent);
+}
+
+.plate-option input:not(:checked) + .plate {
+  opacity: 0.4;
 }
 
 /* Olympic plate colours: 25 red, 20 blue, 15 yellow, 10 green, 5 white, change plates red/chrome. */
@@ -1005,6 +1028,10 @@ summary {
   border-top: 1px dashed var(--border);
 }
 
+.add-exercise {
+  margin-top: 10px;
+}
+
 .rename-form input {
   min-height: 38px;
 }
@@ -1015,6 +1042,7 @@ summary {
 }
 
 .exercise-toggle {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1022,10 +1050,27 @@ summary {
   width: 100%;
   min-width: 0;
   min-height: 40px;
-  padding: 0;
+  padding: 0 18px 0 0;
   border: 0;
   background: none;
   text-align: left;
+}
+
+.exercise-toggle::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: translateY(-50%) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.exercise-toggle[aria-expanded="true"]::after {
+  transform: translateY(-50%) rotate(-135deg);
 }
 
 .exercise-toggle:hover {
@@ -1310,13 +1355,16 @@ summary {
 
 .exercise-fields {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) 76px minmax(0, 1fr) 110px 44px;
+  grid-template-columns: 76px minmax(0, 1fr) 110px 44px;
   align-items: end;
   gap: 8px;
   margin: 0;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
+  padding: 10px 0;
+  border: 0;
+}
+
+.exercise-fields + .exercise-fields {
+  border-top: 1px solid var(--border);
 }
 
 .exercise-fields legend {
@@ -1381,10 +1429,6 @@ summary {
 
   .workout-options {
     grid-template-columns: 1fr;
-  }
-
-  .progress-heading {
-    display: grid;
   }
 
   .tool-buttons {
@@ -1458,7 +1502,19 @@ summary {
 }
 
 @media (max-width: 370px) {
-  .quick-add {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  .quick-add,
+  .set-edit-row .set-editor {
+    gap: 5px;
+  }
+
+  .quick-add .button-primary,
+  .set-edit-row .button-primary,
+  .plate-button {
+    padding-inline: 6px;
+  }
+
+  .plate-button .plate-bars {
+    display: none;
   }
 }
+

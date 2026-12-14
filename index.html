@@ -31,7 +31,7 @@
           <h2 id="start-heading">Start workout</h2>
         </div>
         <div class="tool-buttons">
-          <button class="icon-button" id="edit-workouts" type="button" title="Edit workouts" aria-label="Edit workouts" aria-expanded="false" aria-controls="custom-details"></button>
+          <button class="button-secondary" id="edit-workouts" type="button" title="Edit workouts" aria-label="Edit workouts" aria-expanded="false" aria-controls="custom-details">Edit</button>
         </div>
       </div>
       <div class="workout-options" id="workout-options"></div>
@@ -43,7 +43,7 @@
           <h3 id="workout-form-title">Add workout</h3>
           <div class="workout-form-grid">
             <label>Workout name<input name="name" type="text" maxlength="80" placeholder="e.g. Push day" required></label>
-            <label>Key<input name="key" type="text" maxlength="6" placeholder="e.g. A" required></label>
+            <label>Badge<input name="key" type="text" maxlength="6" placeholder="e.g. A" required></label>
           </div>
           <div id="exercise-editor"></div>
           <div class="form-actions">
@@ -66,26 +66,21 @@
       <div class="trend-controls">
         <label>Exercise<select id="trend-exercise"></select></label>
         <label>Metric<select id="trend-metric">
-          <option value="oneRm">Est. 1RM (best set)</option>
-          <option value="volume">Volume (total kg)</option>
+          <option value="oneRm">Est. 1RM</option>
+          <option value="volume">Volume</option>
         </select></label>
       </div>
       <div id="trend-chart" class="trend-chart"></div>
     </section>
 
     <section class="panel progress-panel" aria-labelledby="history-heading">
-      <div class="progress-heading">
+      <div class="section-heading">
         <div>
           <h2 id="history-heading">Workout history <span class="count-badge" id="history-count">0</span></h2>
         </div>
-        <div class="tool-buttons">
-          <button class="button-secondary" id="export-button" type="button">Export JSON</button>
-          <button class="button-secondary" id="import-button" type="button">Import JSON</button>
-          <input id="import-file" type="file" accept="application/json,.json" hidden>
-        </div>
       </div>
       <div id="history-list" class="history-list"></div>
-      <p class="sample-line"><a class="sample-link" href="./sample-progress.json" download>Download a sample</a></p>
+      <p class="sample-line" id="sample-line"><a class="sample-link" href="./sample-progress.json" download>Download sample data</a></p>
     </section>
 
     <section class="panel" id="settings-panel" aria-labelledby="settings-heading">
@@ -95,21 +90,26 @@
         </div>
       </div>
       <div class="setting">
-        <div class="setting-heading">
-          <h3 class="setting-label">Plates</h3>
-          <span class="setting-hint" role="img" tabindex="0" aria-label="Available weights, used for calculating plate loading" title="Available weights, used for calculating plate loading">?</span>
-        </div>
+        <h3 class="setting-label">Plates</h3>
+        <p class="setting-help">Available plates for the loading calculator.</p>
         <div class="plate-options" id="plate-options"></div>
       </div>
       <div class="setting">
-        <div class="setting-heading">
-          <h3 class="setting-label" id="increase-indicator-heading">Increase indicator</h3>
-          <span class="setting-hint" role="img" tabindex="0" aria-label="Marks exercises when your last workout suggests adding weight. Range: every prescribed set reached the rep range. Max: every prescribed set reached the top of the range." title="Marks exercises when your last workout suggests adding weight. Range: every prescribed set reached the rep range. Max: every prescribed set reached the top of the range.">?</span>
-        </div>
+        <h3 class="setting-label" id="increase-indicator-heading">Increase indicator</h3>
+        <p class="setting-help">Green dot when every set last workout hit the target. Range uses the lower bound, Max the upper.</p>
         <div class="radio-options" id="increase-indicator-options" role="radiogroup" aria-labelledby="increase-indicator-heading">
           <label class="radio-option"><input type="radio" name="increase-indicator" value="none"> None</label>
           <label class="radio-option"><input type="radio" name="increase-indicator" value="range"> Range</label>
           <label class="radio-option"><input type="radio" name="increase-indicator" value="max"> Max</label>
+        </div>
+      </div>
+      <div class="setting">
+        <h3 class="setting-label">Data</h3>
+        <p class="setting-help">Back up progress or move it to another device.</p>
+        <div class="tool-buttons">
+          <button class="button-secondary" id="export-button" type="button">Export JSON</button>
+          <button class="button-secondary" id="import-button" type="button">Import JSON</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
         </div>
       </div>
     </section>

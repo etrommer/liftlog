@@ -19,6 +19,8 @@ const activeBanner = document.querySelector("#active-banner");
 const statusElement = document.querySelector("#app-status");
 const historyCount = document.querySelector("#history-count");
 const historyList = document.querySelector("#history-list");
+const sampleLine = document.querySelector("#sample-line");
+const trendControls = document.querySelector(".trend-controls");
 const trendExerciseSelect = document.querySelector("#trend-exercise");
 const trendMetricSelect = document.querySelector("#trend-metric");
 const trendChart = document.querySelector("#trend-chart");
@@ -43,7 +45,6 @@ const historyTitle = document.querySelector("#history-title");
 const historyRows = document.querySelector("#history-rows");
 const plateNote = document.querySelector("#plate-note");
 const PENCIL_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>';
-editWorkoutsButton.innerHTML = PENCIL_ICON;
 const X_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 const PAUSE_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14"/></svg>';
 const PLAY_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 4 13 8-13 8Z"/></svg>';
@@ -52,6 +53,7 @@ const STOP_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focu
 let storageReadError = null;
 let storageWriteError = null;
 let statusError = null;
+let shownStatus = "";
 let timerInterval = null;
 const REST_FADE_MS = 1000;
 let restFadeTimer = null;
@@ -109,7 +111,7 @@ function formatWeight(weight) {
 }
 
 function formatSetsSummary(sets) {
-  return sets.map((set) => `${set.weight == null ? "—" : formatWeight(set.weight)}×${set.reps}`).join(", ");
+  return sets.map((set) => `${set.weight == null ? "bodyweight" : formatWeight(set.weight)}×${set.reps}`).join(", ");
 }
 
 // shortcut: history lookup matches exercise names; use stable IDs if renames should carry history forward.
@@ -296,12 +298,12 @@ function saveWorkout(form) {
     return;
   }
   if (!key || key.length > 6 || !/^[a-zA-Z0-9_-]{1,6}$/.test(key)) {
-    statusError = "Key must be 1–6 letters, numbers, - or _.";
+    statusError = "Badge must be 1–6 letters, numbers, - or _.";
     renderStatus();
     return;
   }
   if (progress.customWorkouts.some((workout) => workout.key !== editingWorkoutId && workout.key.toUpperCase() === key)) {
-    statusError = `Key ${key} is already used by another workout.`;
+    statusError = `Badge ${key} is already used by another workout.`;
     renderStatus();
     return;
   }
@@ -363,10 +365,10 @@ function deleteCustomWorkout(key) {
 function plateButtonContent(weight) {
   const kg = Number(weight);
   const plates = kg > 0 ? plateLoading(kg, availablePlates).plates : [];
-  if (!plates.length) return { html: `<span class="plate-bars is-empty" aria-hidden="true"></span>`, label: "Show plate loading" };
+  if (!plates.length) return { html: `<span class="plate-bars is-empty" aria-hidden="true"></span><span class="plate-label">Plates</span>`, label: "Show plate loading" };
   const bars = plates.map((plate) => `<span class="plate plate-bar" data-size="${plate}"></span>`).join("");
   return {
-    html: `<span class="plate-bars" aria-hidden="true">${bars}</span>`,
+    html: `<span class="plate-bars" aria-hidden="true">${bars}</span><span class="plate-label">Plates</span>`,
     label: `Show plate loading: ${plates.map(formatWeight).join(", ")} kg per side`
   };
 }
@@ -397,7 +399,7 @@ function renderSetLog(exercise) {
       return `<li class="set-edit-row">
         <span class="set-number">Set ${index + 1}</span>
         <form class="set-editor" data-save-set data-exercise-id="${id}" data-set-index="${index}">
-          <label>Weight (kg)<input name="weight" type="number" inputmode="decimal" min="0" step="any" value="${set.weight ?? ""}"></label>
+          <label>Weight (kg)<input name="weight" type="number" inputmode="decimal" min="0" step="any" placeholder="bw" title="Leave blank for bodyweight" value="${set.weight ?? ""}"></label>
           <label>Reps<input name="reps" type="number" inputmode="numeric" min="1" max="500" step="1" value="${set.reps ?? ""}" required></label>
           ${plateButtonMarkup(set.weight ?? "")}
           <button class="button-primary" type="submit">Save</button>
@@ -422,7 +424,7 @@ function renderQuickAdd(exercise, isCurrent) {
   const suggestion = suggestNextSet(exercise);
   return `<form class="set-editor quick-add${isCurrent ? " is-current" : ""}" data-quick-set data-exercise-id="${id}">
     <span class="set-number">Set ${exercise.sets.length + 1}</span>
-    <label>Weight (kg)<input name="weight" type="number" inputmode="decimal" min="0" step="any" value="${suggestion.weight ?? ""}"></label>
+    <label>Weight (kg)<input name="weight" type="number" inputmode="decimal" min="0" step="any" placeholder="bw" title="Leave blank for bodyweight" value="${suggestion.weight ?? ""}"></label>
     <label>Reps<input name="reps" type="number" inputmode="numeric" min="1" max="500" step="1" value="${suggestion.reps ?? ""}" required></label>
     ${plateButtonMarkup(suggestion.weight ?? "")}
     <button class="button-primary" type="submit">Log</button>
@@ -538,18 +540,24 @@ function renderActiveWorkout(session) {
   </div>
   <ol class="exercise-list">${exercises.map((exercise, index) => renderExercise(exercise, index, session, exercises.length)).join("")}</ol>
   ${exercises.length ? "" : "<p class=\"empty-state\">No exercises left in this workout.</p>"}
+  <button class="button-secondary add-exercise" type="button" data-add-toggle aria-expanded="false">+ Add exercise</button>
+  <form class="rename-form" data-add-form hidden>
+    <input name="name" type="text" maxlength="100" required aria-label="New exercise name">
+    <button class="button-secondary" type="submit">Save</button>
+  </form>
   ${session.restExerciseId ? renderRestBar(session) : ""}`;
 }
 
 function renderHistory() {
   const active = progress.active;
   historyCount.textContent = String(progress.history.length + (active ? 1 : 0));
+  sampleLine.hidden = Boolean(active) || progress.history.length > 0;
   if (progress.history.length === 0 && !active) {
     historyList.innerHTML = "<p class=\"empty-state\">Finished workouts will appear here.</p>";
     return;
   }
 
-  const canEdit = !progress.active;
+  const canResume = !progress.active;
   const exerciseRows = (session) => session.exercises.map((exercise) => {
     const sets = exercise.sets.length
       ? `<table class="history-sets">
@@ -588,7 +596,7 @@ function renderHistory() {
           <ol class=\"history-exercises\">${exerciseRows(session)}</ol>
         </details>
         <div class="history-actions">
-          <button class=\"icon-button\" type=\"button\" data-edit-history=\"${sessionId}\" title=\"Edit workout\" aria-label=\"Edit workout ${session.workoutKey}\" ${canEdit ? "" : "disabled"}>${PENCIL_ICON}</button>
+          <button class=\"icon-button\" type=\"button\" data-resume-history=\"${sessionId}\" title=\"Resume workout\" aria-label=\"Resume workout ${session.workoutKey}\" ${canResume ? "" : "disabled"}>${PLAY_ICON}</button>
           <button class=\"icon-button button-danger\" type=\"button\" data-delete-history=\"${sessionId}\" title=\"Delete workout\" aria-label=\"Delete workout ${session.workoutKey}\">${X_ICON}</button>
         </div>
       </div>
@@ -596,7 +604,7 @@ function renderHistory() {
   }).join("");
 }
 
-function editHistoryWorkout(id) {
+function resumeHistoryWorkout(id) {
   if (progress.active) return;
   const index = progress.history.findIndex((session) => session.id === id);
   if (index < 0) return;
@@ -658,6 +666,7 @@ function renderTrend() {
   if (names.some((item) => item.key === previous)) trendExerciseSelect.value = previous;
   trendExerciseSelect.disabled = !names.length;
   trendMetricSelect.disabled = !names.length;
+  trendControls.hidden = !names.length;
   if (!names.length) {
     trendChart.innerHTML = `<p class="muted">No workouts logged yet.</p>`;
     return;
@@ -702,7 +711,12 @@ function renderTrend() {
 }
 
 function renderStatus() {
-  statusElement.textContent = storageReadError || storageWriteError || statusError || "";
+  const text = storageReadError || storageWriteError || statusError || "";
+  if (text === shownStatus) return;
+  shownStatus = text;
+  statusElement.textContent = text;
+  // The line sits at the end of the page; bring a new message into view.
+  if (text) statusElement.scrollIntoView({ block: "center" });
 }
 
 function remainingRestSeconds(session) {
@@ -1041,6 +1055,23 @@ function renameExercise(form) {
   commit();
 }
 
+function addExercise(form) {
+  const session = progress.active;
+  const name = String(new FormData(form).get("name") ?? "").trim();
+  // 50 is the limit parseProgressJSON accepts; more would make the saved session unreadable.
+  if (!session || session.exercises.length >= 50) return;
+  if (!name || name.length > 100) {
+    statusError = "Enter an exercise name with 1–100 characters.";
+    renderStatus();
+    return;
+  }
+  const id = `${session.id}-e${session.exercises.length + 1}`;
+  session.exercises.push({ id, name, setCount: 3, repTarget: "8–12", restSeconds: 90, skipped: false, sets: [] });
+  session.currentExerciseId = session.exercises.find((item) => !isResolved(item))?.id ?? null;
+  commit();
+  activeContainer.querySelector(`[data-exercise-card="${id}"]`)?.scrollIntoView({ block: "nearest" });
+}
+
 function openSetEditor(row) {
   editingSet = { exerciseId: row.dataset.editSet, index: Number(row.dataset.setIndex) };
   render();
@@ -1121,7 +1152,7 @@ activeBanner.addEventListener("click", (event) => {
 historyList.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  if (button.matches("[data-edit-history]")) editHistoryWorkout(button.dataset.editHistory);
+  if (button.matches("[data-resume-history]")) resumeHistoryWorkout(button.dataset.resumeHistory);
   else if (button.matches("[data-delete-history]")) deleteHistoryWorkout(button.dataset.deleteHistory);
 });
 
@@ -1137,6 +1168,9 @@ activeContainer.addEventListener("submit", (event) => {
   } else if (form.matches("[data-rename-exercise]")) {
     event.preventDefault();
     renameExercise(form);
+  } else if (form.matches("[data-add-form]")) {
+    event.preventDefault();
+    addExercise(form);
   }
 });
 
@@ -1173,6 +1207,12 @@ activeContainer.addEventListener("click", (event) => {
     button.setAttribute("aria-expanded", String(!form.hidden));
     if (!form.hidden) form.elements.namedItem("name").focus();
   } else if (button.matches("[data-move]")) moveExercise(button.dataset.exerciseId, button.dataset.move);
+  else if (button.matches("[data-add-toggle]")) {
+    const form = activeContainer.querySelector("[data-add-form]");
+    form.hidden = !form.hidden;
+    button.setAttribute("aria-expanded", String(!form.hidden));
+    if (!form.hidden) form.elements.namedItem("name").focus();
+  }
   const menu = button.closest(".exercise-menu");
   if (menu) menu.open = false;
 });
@@ -1191,6 +1231,12 @@ activeContainer.addEventListener("keydown", (event) => {
       renameForm.hidden = true;
       const toggle = renameForm.closest(".exercise-card")?.querySelector("[data-rename-toggle]");
       toggle?.setAttribute("aria-expanded", "false");
+      return;
+    }
+    const addForm = event.target.closest("[data-add-form]");
+    if (addForm) {
+      addForm.hidden = true;
+      activeContainer.querySelector("[data-add-toggle]")?.setAttribute("aria-expanded", "false");
       return;
     }
     if (editingSet && event.target.closest("[data-save-set]")) {
@@ -1260,9 +1306,7 @@ trendMetricSelect.addEventListener("change", () => {
 editWorkoutsButton.addEventListener("click", () => {
   customDetails.hidden = !customDetails.hidden;
   const open = !customDetails.hidden;
-  editWorkoutsButton.classList.toggle("icon-button", !open);
-  editWorkoutsButton.classList.toggle("button-secondary", open);
-  editWorkoutsButton.innerHTML = open ? "Done" : PENCIL_ICON;
+  editWorkoutsButton.textContent = open ? "Done" : "Edit";
   editWorkoutsButton.title = open ? "Done editing workouts" : "Edit workouts";
   editWorkoutsButton.setAttribute("aria-label", open ? "Done editing workouts" : "Edit workouts");
   editWorkoutsButton.setAttribute("aria-expanded", String(open));
@@ -1383,11 +1427,16 @@ importFile.addEventListener("change", async () => {
     progress = merged;
     storageReadError = null;
     storageWriteError = null;
+    statusError = null;
     showingWorkout = false;
     editingSet = null;
     expandedExercises.clear();
     saveProgress();
     render();
+    historyCount.scrollIntoView({ block: "nearest" });
+    historyCount.classList.remove("is-new");
+    void historyCount.offsetWidth; // restart the flash
+    historyCount.classList.add("is-new");
   } catch (error) {
     statusError = `Import failed: ${error.message}`;
     renderStatus();
