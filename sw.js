@@ -1,4 +1,4 @@
-const CACHE_NAME = "rep-rest-shell-v14";
+const CACHE_NAME = "rep-rest-shell-v27";
 const APP_FILES = ["./index.html", "./styles.css", "./app.mjs", "./model.mjs", "./sample-progress.json", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png", "./fonts/archivo-latin.woff2"];
 
 self.addEventListener("install", (event) => {

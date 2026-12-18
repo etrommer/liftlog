@@ -17,6 +17,7 @@ const workoutOptions = document.querySelector("#workout-options");
 const activeContainer = document.querySelector("#active-workout");
 const activeBanner = document.querySelector("#active-banner");
 const statusElement = document.querySelector("#app-status");
+const noticeElement = document.querySelector("#app-notice");
 const historyCount = document.querySelector("#history-count");
 const historyList = document.querySelector("#history-list");
 const sampleLine = document.querySelector("#sample-line");
@@ -28,14 +29,11 @@ const plateOptions = document.querySelector("#plate-options");
 const exportButton = document.querySelector("#export-button");
 const importButton = document.querySelector("#import-button");
 const importFile = document.querySelector("#import-file");
-const customCount = document.querySelector("#custom-count");
-const customList = document.querySelector("#custom-list");
 const newWorkoutButton = document.querySelector("#new-workout");
-const customDetails = document.querySelector("#custom-details");
-const editWorkoutsButton = document.querySelector("#edit-workouts");
 const workoutForm = document.querySelector("#workout-form");
 const workoutFormTitle = document.querySelector("#workout-form-title");
 const exerciseEditor = document.querySelector("#exercise-editor");
+const deleteWorkoutButton = document.querySelector("#delete-workout");
 const plateDialog = document.querySelector("#plate-dialog");
 const plateTotal = document.querySelector("#plate-total");
 const plateSide = document.querySelector("#plate-side");
@@ -44,7 +42,6 @@ const historyDialog = document.querySelector("#history-dialog");
 const historyTitle = document.querySelector("#history-title");
 const historyRows = document.querySelector("#history-rows");
 const plateNote = document.querySelector("#plate-note");
-const PENCIL_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>';
 const X_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 const PAUSE_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14"/></svg>';
 const PLAY_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 4 13 8-13 8Z"/></svg>';
@@ -54,6 +51,7 @@ let storageReadError = null;
 let storageWriteError = null;
 let statusError = null;
 let shownStatus = "";
+let noticeTimer = null;
 let timerInterval = null;
 const REST_FADE_MS = 1000;
 let restFadeTimer = null;
@@ -62,6 +60,7 @@ let restLeaving = false;
 let showingWorkout = false;
 let editingSet = null;
 let editingWorkoutId = null;
+let expandedWorkoutKey = null;
 let audioContext = null;
 let trendMetric = "oneRm";
 // shortcut: expanded non-current cards; resets on reload, only the current exercise is expanded by default.
@@ -112,6 +111,10 @@ function formatWeight(weight) {
 
 function formatSetsSummary(sets) {
   return sets.map((set) => `${set.weight == null ? "bodyweight" : formatWeight(set.weight)}×${set.reps}`).join(", ");
+}
+
+function loggedSetCount(session) {
+  return session.exercises.reduce((count, exercise) => count + exercise.sets.filter((set) => Number.isInteger(set.reps)).length, 0);
 }
 
 // shortcut: history lookup matches exercise names; use stable IDs if renames should carry history forward.
@@ -189,59 +192,91 @@ function allWorkouts() {
 }
 
 function renderWorkoutOptions() {
-  const blocked = Boolean(storageReadError || progress.active);
+  const blocked = Boolean(storageReadError);
+  if (workoutForm.parentElement === workoutOptions) workoutForm.remove();
   workoutOptions.innerHTML = allWorkouts().map((workout) => {
     const lifts = workout.exercises.slice(0, 3).map((exercise) => exercise.name).join(", ");
     const name = workoutDisplayName(workout);
     const badge = workout.key.toUpperCase();
-    return `<button class="workout-choice" type="button" data-start="${workout.key}" ${blocked ? "disabled" : ""}>
-      <span class="workout-badge" aria-hidden="true">${escapeHTML(badge)}</span>
-      <span class="workout-meta">
-        <strong>${escapeHTML(name)}</strong>
-        <small>${escapeHTML(lifts)}, ${workout.exercises.length} exercises</small>
-      </span>
-    </button>`;
+    const key = escapeHTML(workout.key);
+    const displayName = escapeHTML(name);
+    const count = `${workout.exercises.length} exercise${workout.exercises.length === 1 ? "" : "s"}`;
+    const summary = lifts ? `${lifts}, ${count}` : count;
+    const expanded = expandedWorkoutKey === workout.key;
+    const listId = `workout-exercises-${key}`;
+    const list = expanded
+      ? `<ol class="workout-exercise-list" id="${listId}">${workout.exercises.map((exercise) => `<li><span>${escapeHTML(exercise.name)}</span><span class="workout-exercise-target">${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</span></li>`).join("")}</ol>
+        <button class="button-secondary workout-edit-button" type="button" data-edit-workout="${key}" aria-label="Edit ${displayName}">Edit</button>`
+      : "";
+    return `<div class="workout-row" data-workout-row="${key}">
+      <button class="workout-start" type="button" data-start="${key}" ${blocked ? "disabled" : ""} aria-label="Start ${displayName}">
+        <span class="workout-badge" aria-hidden="true">${escapeHTML(badge)}</span>
+        <strong>${displayName}</strong>
+      </button>
+      <button class="workout-show" type="button" data-show-workout="${key}" aria-expanded="${expanded}" aria-controls="${listId}" aria-label="${expanded ? "Hide" : "Show"} exercises in ${displayName}">
+        <span class="workout-show-text">${escapeHTML(summary)}</span>
+        <span class="workout-chev" aria-hidden="true"></span>
+      </button>
+      ${list}
+    </div>`;
   }).join("");
+  placeWorkoutForm();
+}
+
+function placeWorkoutForm() {
+  if (editingWorkoutId) {
+    const row = [...workoutOptions.querySelectorAll("[data-workout-row]")].find((item) => item.dataset.workoutRow === editingWorkoutId);
+    if (row) {
+      row.after(workoutForm);
+      return;
+    }
+  }
+  workoutOptions.after(workoutForm);
+}
+
+function toggleWorkoutExercises(key) {
+  if (!progress.customWorkouts.some((workout) => workout.key === key)) return;
+  expandedWorkoutKey = expandedWorkoutKey === key ? null : key;
+  if (expandedWorkoutKey) {
+    editingWorkoutId = null;
+    workoutForm.hidden = true;
+  }
+  renderWorkoutOptions();
+}
+
+function openWorkoutEditor(workout) {
+  expandedWorkoutKey = null;
+  openWorkoutForm(workout);
+  workoutForm.hidden = false;
+  renderWorkoutOptions();
+  workoutForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  workoutForm.querySelector("[name='name']").focus({ preventScroll: true });
 }
 
 function renderActiveBanner() {
   // shown only on home; the session header already carries the workout name and Finish.
+  const shell = activeBanner.closest(".app-shell");
   if (!progress.active || showingWorkout) {
     activeBanner.hidden = true;
     activeBanner.innerHTML = "";
+    shell?.classList.remove("has-active-banner");
     return;
   }
   const session = progress.active;
-  const logged = session.exercises.reduce((count, exercise) => count + exercise.sets.filter((set) => set.reps !== null).length, 0);
+  const logged = loggedSetCount(session);
   activeBanner.hidden = false;
-  activeBanner.innerHTML = `<div>
-    <p class="eyebrow">In progress</p>
-    <strong>${escapeHTML(sessionDisplayName(session))}</strong>
-    <small>started ${formatDate(session.startedAt)}, ${logged} set${logged === 1 ? "" : "s"} logged</small>
-  </div>
-  <div class="banner-actions">
-    <button class="button-primary" type="button" data-continue>Continue</button>
-    <button class="button-secondary button-danger" type="button" data-finish>Finish</button>
+  shell?.classList.add("has-active-banner");
+  activeBanner.innerHTML = `<p class="eyebrow">In progress</p>
+  <div class="banner-body">
+    <div class="banner-info">
+      <strong>${escapeHTML(sessionDisplayName(session))}</strong>
+      <small>started ${formatDate(session.startedAt)}, ${logged} set${logged === 1 ? "" : "s"} logged</small>
+    </div>
+    <div class="banner-actions">
+      <button class="button-primary" type="button" data-continue>Continue</button>
+      <button class="button-secondary button-danger" type="button" data-finish>Finish</button>
+    </div>
   </div>`;
-}
-
-function renderWorkoutList() {
-  customCount.textContent = String(progress.customWorkouts.length);
-  customList.innerHTML = progress.customWorkouts.length
-    ? `<ol class="custom-list-items">${progress.customWorkouts.map((workout) => {
-        const id = escapeHTML(workout.key);
-        const name = escapeHTML(workout.name);
-        const lifts = escapeHTML(workout.exercises.map((exercise) => exercise.name).join(", "));
-        return `<li class="custom-row">
-          <span class="custom-key" aria-hidden="true">${escapeHTML(workout.key.toUpperCase())}</span>
-          <div class="custom-meta"><strong>${name}</strong><small>${workout.exercises.length} exercises, ${lifts}</small></div>
-          <div class="custom-actions">
-            <button class="icon-button" type="button" data-edit-workout="${id}" aria-label="Edit ${name}">${PENCIL_ICON}</button>
-            <button class="icon-button button-danger" type="button" data-delete-workout="${id}" aria-label="Delete ${name}">${X_ICON}</button>
-          </div>
-        </li>`;
-      }).join("")}</ol>`
-    : "<p class=\"empty-state\">No workouts yet.</p>";
 }
 
 function exerciseFieldset(row, index) {
@@ -275,6 +310,7 @@ function renderExerciseEditor(rows) {
 function openWorkoutForm(workout) {
   editingWorkoutId = workout?.key ?? null;
   workoutFormTitle.textContent = editingWorkoutId ? "Edit workout" : "Add workout";
+  deleteWorkoutButton.hidden = !editingWorkoutId;
   workoutForm.querySelector("[name='name']").value = workout?.name ?? "";
   // shortcut: auto-generated ids are "custom-…" uuids; the key field is for a short badge, leave it blank to force a real one.
   workoutForm.querySelector("[name='key']").value = workout && !workout.key.startsWith("custom-") ? workout.key : "";
@@ -357,9 +393,10 @@ function saveWorkout(form) {
 
 function deleteCustomWorkout(key) {
   const workout = progress.customWorkouts.find((item) => item.key === key);
-  if (!workout || !window.confirm(`Delete "${workout.name}"? Past sessions are kept.`)) return;
+  if (!workout || !window.confirm(`Delete "${workout.name}"? Past sessions are kept.`)) return false;
   progress.customWorkouts = progress.customWorkouts.filter((item) => item.key !== key);
   commit();
+  return true;
 }
 
 function plateButtonContent(weight) {
@@ -422,7 +459,7 @@ function renderQuickAdd(exercise, isCurrent) {
   if (!isCurrent && !expandedExercises.has(exercise.id)) return "";
   const id = escapeHTML(exercise.id);
   const suggestion = suggestNextSet(exercise);
-  return `<form class="set-editor quick-add${isCurrent ? " is-current" : ""}" data-quick-set data-exercise-id="${id}">
+  return `<form class="set-editor quick-add" data-quick-set data-exercise-id="${id}">
     <span class="set-number">Set ${exercise.sets.length + 1}</span>
     <label>Weight (kg)<input name="weight" type="number" inputmode="decimal" min="0" step="any" placeholder="bw" title="Leave blank for bodyweight" value="${suggestion.weight ?? ""}"></label>
     <label>Reps<input name="reps" type="number" inputmode="numeric" min="1" max="500" step="1" value="${suggestion.reps ?? ""}" required></label>
@@ -471,42 +508,45 @@ function renderExercise(exercise, index, session, visibleCount) {
     return `<li class="exercise-card is-collapsed" data-exercise-card="${id}">
       <button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="false" aria-label="Expand ${name}${due ? `. ${dueTitle}` : ""}">
         <span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
-        <strong>${name}</strong>
-        ${dueMark}
-        <span class="exercise-summary">${summary}</span>
-        ${state}
+        <span class="exercise-body">
+          <strong>${name}</strong>
+          ${dueMark}
+          <span class="exercise-summary">${summary}</span>
+          ${state}
+        </span>
       </button>
     </li>`;
   }
 
   const progressBadge = resolved ? '<span class="exercise-state">Done ✓</span>' : "";
   return `<li class="exercise-card${isCurrent ? " is-current" : ""}" data-exercise-card="${id}">
-    <div class="exercise-heading">
-      ${isCurrent ? `<span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
-      <h3>${name}</h3><span class="exercise-target">${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</span>` : `<button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="true" aria-label="Collapse ${name}${due ? `. ${dueTitle}` : ""}">
-        <span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
-        <h3>${name}</h3><span class="exercise-target">${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</span>
-      </button>`}
-      ${dueMark}
-      ${progressBadge}
-      <details class="exercise-menu">
-        <summary aria-label="Actions for ${name}" aria-haspopup="true">⋯</summary>
-        <div class="exercise-menu-items">
-          <button type="button" data-move="up" data-exercise-id="${id}" ${index === 0 ? "disabled" : ""}>Move up</button>
-          <button type="button" data-move="down" data-exercise-id="${id}" ${index === visibleCount - 1 ? "disabled" : ""}>Move down</button>
-          <button type="button" data-rename-toggle="${id}" aria-expanded="false">Rename</button>
-          <button type="button" data-history="${id}">History</button>
-          <button class="button-danger" type="button" data-delete="${id}">Delete exercise</button>
-        </div>
-      </details>
+    <span class="exercise-index">${String(index + 1).padStart(2, "0")}</span>
+    <div class="exercise-body">
+      <div class="exercise-heading">
+        ${isCurrent ? `<h3>${name}</h3><span class="exercise-target">${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</span>` : `<button class="exercise-toggle" type="button" data-expand="${id}" aria-expanded="true" aria-label="Collapse ${name}${due ? `. ${dueTitle}` : ""}">
+          <h3>${name}</h3><span class="exercise-target">${exercise.setCount} × ${escapeHTML(exercise.repTarget)}</span>
+        </button>`}
+        ${dueMark}
+        ${progressBadge}
+        <details class="exercise-menu">
+          <summary aria-label="Actions for ${name}" aria-haspopup="true">⋯</summary>
+          <div class="exercise-menu-items">
+            <button type="button" data-move="up" data-exercise-id="${id}" ${index === 0 ? "disabled" : ""}>Move up</button>
+            <button type="button" data-move="down" data-exercise-id="${id}" ${index === visibleCount - 1 ? "disabled" : ""}>Move down</button>
+            <button type="button" data-rename-toggle="${id}" aria-expanded="false">Rename</button>
+            <button type="button" data-history="${id}">History</button>
+            <button class="button-danger" type="button" data-delete="${id}">Delete exercise</button>
+          </div>
+        </details>
+      </div>
+      ${renderSetLog(exercise)}
+      ${renderQuickAdd(exercise, isCurrent)}
+      ${renderGhostSets(exercise)}
+      <form class="rename-form" data-rename-exercise data-exercise-id="${id}" hidden>
+        <input name="name" type="text" maxlength="100" required value="${name}" aria-label="New name for ${name}">
+        <button class="button-secondary" type="submit">Save</button>
+      </form>
     </div>
-    ${renderSetLog(exercise)}
-    ${renderQuickAdd(exercise, isCurrent)}
-    ${renderGhostSets(exercise)}
-    <form class="rename-form" data-rename-exercise data-exercise-id="${id}" hidden>
-      <input name="name" type="text" maxlength="100" required value="${name}" aria-label="New name for ${name}">
-      <button class="button-secondary" type="submit">Save</button>
-    </form>
   </li>`;
 }
 
@@ -536,7 +576,7 @@ function renderActiveWorkout(session) {
     <button class="button-secondary" type="button" data-back>Back</button>
     <h2>${escapeHTML(sessionDisplayName(session))}</h2>
     <span class="session-progress">${done}<small>/${exercises.length} done</small></span>
-    <button class="${readyToFinish ? "button-primary" : "button-secondary button-danger"}" type="button" data-finish title="Keep recorded sets and remove empty work">Finish</button>
+    <button class="${readyToFinish ? "button-primary" : "button-secondary button-danger"}" type="button" data-finish title="Save logged sets and close">Finish</button>
   </div>
   <ol class="exercise-list">${exercises.map((exercise, index) => renderExercise(exercise, index, session, exercises.length)).join("")}</ol>
   ${exercises.length ? "" : "<p class=\"empty-state\">No exercises left in this workout.</p>"}
@@ -567,8 +607,7 @@ function renderHistory() {
       : "<p class=\"muted\">No sets logged.</p>";
     return `<li><strong>${escapeHTML(exercise.name)}</strong>${sets}</li>`;
   }).join("");
-  const totalSets = (session) => session.exercises.reduce((count, exercise) => count + exercise.sets.filter((set) => set.reps !== null).length, 0);
-  const activeSets = active ? totalSets(active) : 0;
+  const activeSets = active ? loggedSetCount(active) : 0;
   const activeEntry = active ? `<div class="history-entry is-active">
     <div class="history-entry-header">
       <span class="history-index">Now</span>
@@ -584,7 +623,7 @@ function renderHistory() {
   historyList.innerHTML = activeEntry + progress.history.map((session, index) => {
     const sessionId = escapeHTML(session.id);
     const duration = formatDurationLong((Date.parse(session.finishedAt) - Date.parse(session.startedAt)) / 1000);
-    const sets = totalSets(session);
+    const sets = loggedSetCount(session);
     return `<div class=\"history-entry\">
       <div class="history-entry-header">
         <span class="history-index">${index + 1}</span>
@@ -839,7 +878,6 @@ function render() {
   activeContainer.hidden = !showingActive;
   renderActiveBanner();
   renderWorkoutOptions();
-  renderWorkoutList();
   activeContainer.innerHTML = showingActive ? renderActiveWorkout(progress.active) : "";
   historyList.innerHTML = "";
   renderHistory();
@@ -871,15 +909,53 @@ function commit() {
   render();
 }
 
+function clearNotice() {
+  if (noticeTimer !== null) window.clearTimeout(noticeTimer);
+  noticeTimer = null;
+  noticeElement.textContent = "";
+  noticeElement.hidden = true;
+}
+
+function showNotice(text, muted = false) {
+  clearNotice();
+  noticeElement.textContent = text;
+  noticeElement.classList.toggle("is-muted", muted);
+  noticeElement.hidden = !text;
+  if (text) {
+    noticeTimer = window.setTimeout(() => {
+      noticeElement.textContent = "";
+      noticeElement.hidden = true;
+      noticeTimer = null;
+    }, 5000);
+  }
+}
+
 function startWorkout(key) {
-  if (storageReadError || progress.active) return;
+  if (storageReadError) return;
   const workout = allWorkouts().find((item) => item.key === key);
   if (!workout) return;
+  clearNotice();
+  expandedWorkoutKey = null;
+  editingWorkoutId = null;
+  workoutForm.hidden = true;
+  let savedMessage = "";
+  if (progress.active) {
+    const previous = progress.active;
+    const logged = loggedSetCount(previous);
+    if (logged > 0) {
+      finalizeWorkout(previous);
+      progress.history.unshift(previous);
+      savedMessage = `Saved ${sessionDisplayName(previous)} — ${logged} set${logged === 1 ? "" : "s"}`;
+    } else {
+      clearRestTimer(previous);
+    }
+  }
   progress.active = createSession(workout);
   showingWorkout = true;
   editingSet = null;
   expandedExercises.clear();
   commit();
+  if (savedMessage) showNotice(savedMessage);
 }
 
 function clearRestTimer(session) {
@@ -1108,19 +1184,24 @@ function finalizeWorkout(session) {
   clearRestTimer(session);
 }
 
-function finishWorkout(confirmWhenComplete = false) {
+function finishWorkout() {
   const session = progress.active;
   if (!session) return;
-  const complete = allResolved(session);
-  if (!complete && !window.confirm("Finish this workout now? Unlogged exercises and empty sets will be removed.")) return;
-  if (complete && confirmWhenComplete && !window.confirm(`Finish and save ${sessionDisplayName(session)} to your workout history?`)) return;
-  finalizeWorkout(session);
-  progress.history.unshift(session);
+  const logged = loggedSetCount(session);
+  clearNotice();
+  if (logged > 0) {
+    finalizeWorkout(session);
+    progress.history.unshift(session);
+  } else {
+    clearRestTimer(session);
+  }
   progress.active = null;
   showingWorkout = false;
   editingSet = null;
   expandedExercises.clear();
   commit();
+  if (logged > 0) showNotice(`Saved ${sessionDisplayName(session)} — ${logged} set${logged === 1 ? "" : "s"}`);
+  else showNotice("Workout discarded — no sets logged", true);
 }
 
 function backToHome() {
@@ -1138,6 +1219,17 @@ function continueWorkout() {
 }
 
 workoutOptions.addEventListener("click", (event) => {
+  const showButton = event.target.closest("[data-show-workout]");
+  if (showButton) {
+    toggleWorkoutExercises(showButton.dataset.showWorkout);
+    return;
+  }
+  const editButton = event.target.closest("[data-edit-workout]");
+  if (editButton) {
+    const workout = progress.customWorkouts.find((item) => item.key === editButton.dataset.editWorkout);
+    if (workout) openWorkoutEditor(workout);
+    return;
+  }
   const button = event.target.closest("[data-start]");
   if (button && !button.disabled) startWorkout(button.dataset.start);
 });
@@ -1146,7 +1238,7 @@ activeBanner.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
   if (button.matches("[data-continue]")) continueWorkout();
-  else if (button.matches("[data-finish]")) finishWorkout(true);
+  else if (button.matches("[data-finish]")) finishWorkout();
 });
 
 historyList.addEventListener("click", (event) => {
@@ -1254,10 +1346,7 @@ activeContainer.addEventListener("keydown", (event) => {
 });
 
 newWorkoutButton.addEventListener("click", () => {
-  openWorkoutForm(null);
-  workoutForm.hidden = false;
-  workoutForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  workoutForm.querySelector("[name='name']").focus();
+  openWorkoutEditor(null);
 });
 
 workoutForm.addEventListener("submit", (event) => {
@@ -1268,6 +1357,7 @@ workoutForm.addEventListener("submit", (event) => {
 workoutForm.querySelector("[data-cancel-workout]").addEventListener("click", () => {
   workoutForm.hidden = true;
   editingWorkoutId = null;
+  placeWorkoutForm();
 });
 
 workoutForm.querySelector("[data-add-exercise]").addEventListener("click", () => {
@@ -1283,33 +1373,19 @@ exerciseEditor.addEventListener("click", (event) => {
   renderExerciseEditor(rows);
 });
 
-customList.addEventListener("click", (event) => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  if (button.matches("[data-edit-workout]")) {
-    const workout = progress.customWorkouts.find((item) => item.key === button.dataset.editWorkout);
-    if (!workout) return;
-    openWorkoutForm(workout);
-    workoutForm.hidden = false;
-    workoutForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  } else if (button.matches("[data-delete-workout]")) {
-    deleteCustomWorkout(button.dataset.deleteWorkout);
-  }
+deleteWorkoutButton.addEventListener("click", () => {
+  if (!editingWorkoutId) return;
+  const key = editingWorkoutId;
+  if (!deleteCustomWorkout(key)) return;
+  workoutForm.hidden = true;
+  editingWorkoutId = null;
+  renderWorkoutOptions();
 });
 
 trendExerciseSelect.addEventListener("change", renderTrend);
 trendMetricSelect.addEventListener("change", () => {
   trendMetric = trendMetricSelect.value;
   renderTrend();
-});
-
-editWorkoutsButton.addEventListener("click", () => {
-  customDetails.hidden = !customDetails.hidden;
-  const open = !customDetails.hidden;
-  editWorkoutsButton.textContent = open ? "Done" : "Edit";
-  editWorkoutsButton.title = open ? "Done editing workouts" : "Edit workouts";
-  editWorkoutsButton.setAttribute("aria-label", open ? "Done editing workouts" : "Edit workouts");
-  editWorkoutsButton.setAttribute("aria-expanded", String(open));
 });
 
 const PLATES_STORAGE_KEY = "liftlog-plates";
